@@ -28,7 +28,9 @@ def load_b15_flags() -> B15Flags:
             return B15Flags()
         twin = extensions.get("twin")
         enabled = twin is True or (isinstance(twin, dict) and twin.get("enabled") is True)
-        synthesis = enabled and isinstance(twin, dict) and twin.get("ai_parameter_synthesis") is True
+        synthesis = (
+            enabled and isinstance(twin, dict) and twin.get("ai_parameter_synthesis") is True
+        )
         return B15Flags(enabled, synthesis, extensions.get("checkpoints_progressive") is True)
     except (OSError, yaml.YAMLError):
         return B15Flags()

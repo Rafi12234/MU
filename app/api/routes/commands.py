@@ -365,7 +365,9 @@ def execute(id: str, payload: ExecuteInput, principal: CurrentPrincipal,
             try:
                 identifier = create_checkpoint_on(conn, action_from(action))
             except ValueError as exc:
-                raise InvalidInputError("Checkpoint unavailable", "Check encryption and scope") from exc
+                raise InvalidInputError(
+                    "Checkpoint unavailable", "Check encryption and scope",
+                ) from exc
             job_payload["checkpoint_id"] = identifier
             event_on(conn, id, HistoryEventType.CHECKPOINT_CREATED, principal,
                      "Encrypted scoped checkpoint committed with dispatch intent", {},

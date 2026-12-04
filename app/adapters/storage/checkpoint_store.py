@@ -77,7 +77,8 @@ def validate_checkpoint_on(
     if (row is None or identifier != checkpoint_id(action)
             or row["status"] != "PENDING" or row["target_id"] != _scope(action)
             or row["scope"] != _scope(action) or row["diff_digest"] != digest
-            or row["args_digest"] != digest or row["previous_revision"] != action.args["revision_id"]
+            or row["args_digest"] != digest
+            or row["previous_revision"] != action.args["revision_id"]
             or row["expected_after_revision"] != _revision(action)):
         raise ValueError("Checkpoint scope or digest mismatch")
     # An existing effect must be reconciled, even after checkpoint expiry/key rotation.
@@ -87,7 +88,9 @@ def validate_checkpoint_on(
         raise ValueError("Checkpoint expired")
     try:
         plaintext = PayloadCipher.from_env().decrypt(
-            EncryptedPayload(bytes(row["before_cipher"]), bytes(row["before_nonce"]), row["key_id"]),
+            EncryptedPayload(
+                bytes(row["before_cipher"]), bytes(row["before_nonce"]), row["key_id"],
+            ),
             associated_data("checkpoint", identifier, "before", 1),
         )
     except InvalidTag as exc:
