@@ -192,6 +192,15 @@ raise SystemExit(87)
                     "SELECT status FROM progress_steps WHERE checkpoint_id=:id"
                 ), {"id": cp["id"]}).scalar_one() == "VERIFIED"
 
+        ext = client.get(endpoint+"/extension-evidence", headers=headers)
+        assert ext.status_code == 200, ext.text
+        steps = ext.json()["checkpoint_steps"]
+        assert len(steps) == int(checkpoints_enabled)
+        if checkpoints_enabled:
+            assert steps[0]["status"] == "VERIFIED"
+            assert "before_cipher" not in steps[0] and "before_nonce" not in steps[0]
+        assert client.get(endpoint+"/extension-evidence").status_code == 401
+
         # R14: same-run evidence correction and durable review on the closed incident.
         mechanism = "replica-change-" + suffix
         correction = {

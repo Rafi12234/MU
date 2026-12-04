@@ -25,3 +25,7 @@ CI #88 and B15 #6 passed for the report persistence baseline. This follow-up add
 ## Q-011 advisory candidate adapter
 
 A single bounded provider call uses only typed server-supplied scope/evidence/knob constraints, strict output and DLP, budget and simulation checks. Missing supported command adapter or independent evidence escalates before egress; ordinary recovery bypasses synthesis. PASS requests exact human approval, not execution; RISK/INCONCLUSIVE stop. The current core cannot construct a valid non-change attribution or execute a numeric non-rollback command; this adapter is not wired to active incident composition. Fake-transport tests only, no hosted Gemini claim.
+
+## Evidence display
+
+Authenticated, bounded per-incident extension evidence projection and connected recovery panel. The projection excludes ciphertext, nonce, key ID and raw config values from checkpoint steps; report data is privacy-filtered. Displays simulated baseline/candidate, risk and assumptions, and recorded step state without implying authorization or real recovery. No activation controls. Integration test checks authenticated step visibility with flags off/on and no encrypted material. Full UI tests remain T04 scope.

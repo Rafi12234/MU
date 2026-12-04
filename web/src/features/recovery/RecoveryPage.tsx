@@ -37,6 +37,41 @@ function Outcome({value}:{value:unknown}) {
   return <Badge variant={value===false?"destructive":"outline"}>{value===true?"Confirmed":value===false?"Not confirmed":"Unknown"}</Badge>;
 }
 
+function ExtensionEvidence({incidentId}:{incidentId:string}) {
+  const {token}=useAuth();
+  const q=useQuery({queryKey:["extension-evidence",token,incidentId],
+    queryFn:()=>apiClient.getExtensionEvidence(incidentId),enabled:!USE_MOCKS&&!!token,
+    refetchInterval:5000});
+  if(USE_MOCKS||!token)return null;
+  return <Card><CardHeader><CardTitle>Digital Twin and checkpoint evidence</CardTitle></CardHeader>
+    <CardContent className="space-y-3">
+      <p className="text-sm">Simulated forecasts are advisory, not actual recovery or permission to execute.</p>
+      <StateBoundary loading={q.isLoading} empty={!q.data} error={errorInfo(q.error)}>
+        {q.data&&<>
+          <p className="text-sm">Twin: {q.data.twin_enabled?"configured on":"off"} · Q-011: {q.data.synthesis_enabled?"configured on":"off"} · checkpoints: {q.data.checkpoints_enabled?"configured on":"off"}</p>
+          {q.data.truncated&&<p>Evidence limited to 100 records per section.</p>}
+          {q.data.withheld_reports>0&&<p>Some reports withheld by the privacy gate.</p>}
+          {q.data.twin_reports.length===0&&<p>No visible persisted simulation report.</p>}
+          {q.data.twin_reports.map(report=><div key={str(report.id)} className="border border-border rounded p-3 space-y-2">
+            <b>{str(report.risk_result)} — simulated forecast</b>
+            <p className="text-xs break-all">Action {str(report.action_id)} · revision {str(report.target_revision)}</p>
+            <p className="text-sm">{str(report.result_reason)}</p>
+            <p className="text-xs">Assumptions: {str(report.assumptions)} · Seeds: {str(report.seeds)}</p>
+            <div className="grid gap-2 md:grid-cols-2">{(["baseline","candidate"] as const).map(k=><div key={k} className="rounded border border-border p-2">
+              <p className="font-medium">Simulated {k}</p>
+              <pre className="whitespace-pre-wrap break-all text-xs">{JSON.stringify(report[k],null,2)}</pre>
+            </div>)}</div>
+          </div>)}
+          {q.data.checkpoint_steps.length===0&&<p>No persisted checkpoint steps.</p>}
+          {q.data.checkpoint_steps.map(step=><div key={str(step.checkpoint_id)+":"+str(step.step_number)} className="border border-border rounded p-2">
+            <b>Step {str(step.step_number)} — {str(step.status)}</b>
+            <p className="text-xs break-all">Action {str(step.action_id)} · hold requirement {str(step.hold_seconds)}s</p>
+          </div>)}
+        </>}
+      </StateBoundary>
+    </CardContent></Card>;
+}
+
 function RecoveryDetail({detail,verification}:{detail:IncidentDetailDto;verification:boolean}) {
   const inc = detail.incident;
   const {actorId,permissions,token} = useAuth();
@@ -73,6 +108,7 @@ function RecoveryDetail({detail,verification}:{detail:IncidentDetailDto;verifica
   const error = errorInfo(mutation.error || control.error || runs.error);
   return <div className="space-y-4">
     <Card><CardHeader><CardTitle>{inc.id}</CardTitle></CardHeader><CardContent className="space-y-2"><p>{inc.summary}</p><div className="flex flex-wrap gap-2"><Badge variant="outline">{inc.status}</Badge><Badge variant="outline">Autonomy {inc.autonomy_level??"unknown"}</Badge><Badge variant={control.data?.kill_switch_active===true?"destructive":"outline"}>Kill switch: {control.data?.kill_switch_active===true?"ACTIVE":control.data?.kill_switch_active===false?"off":"unknown"}</Badge></div><p className="text-sm text-muted-foreground">Recovery mode: isolated fixture simulator only. No hosted GitOps or production writes.</p><Link className="text-primary underline text-sm" to={"/incidents/"+encodeURIComponent(inc.id)}>Inspect attribution and evidence</Link></CardContent></Card>
+    <ExtensionEvidence incidentId={inc.id}/>
     {!verification ? <>
       <Card><CardHeader><CardTitle>Recovery ladder</CardTitle></CardHeader><CardContent className="space-y-3"><ol className="grid gap-2 sm:grid-cols-2">{ladder.map((step,i)=><li key={step} className="border border-border rounded p-2 text-sm"><strong>{i+1}. {step.replaceAll("_"," ")}</strong><p className="text-xs text-muted-foreground">{step==="roll_back"?"Supported scoped fixture action":step==="escalate"?"Human escalation decision":"Not connected to an executor"}</p></li>)}</ol><p className="text-sm">The server generates the exact rollback arguments from the confirmed revision; approval and safety checks are mandatory.</p><Button disabled={busy||!allow("plan:write")||!detail.attribution||!["ATTRIBUTED","PLANNING"].includes(inc.status)} onClick={()=>mutation.mutate({kind:"plan"})}>Propose scoped rollback</Button></CardContent></Card>
       {detail.plans.map(p=><Card key={String(p.id)}><CardHeader><CardTitle>Plan {str(p.id)}</CardTitle><p className="text-xs">{str(p.approval_state)} · {str(p.ladder_level)}</p></CardHeader><CardContent><p className="text-sm">Recorded safety verdict: {str(p.safety_verdict)}</p><p className="text-xs break-all">Plan digest: {str(p.plan_digest)}</p></CardContent></Card>)}
