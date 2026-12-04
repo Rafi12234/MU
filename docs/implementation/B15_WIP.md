@@ -13,3 +13,7 @@
 - Close mandatory core gate (official Q/R, causal/metric-only/required recovery acceptance). Wire trusted versioned observed snapshots, exact authorized supported command schemas, read-only tool and persistent reports; implement Q-011 eligibility, bounded Gemini synthesis, report/approval binding and escalation; no generated write tools.
 - Durable transactional checkpoint and step persistence, scoped worker dispatch with real partition support, per-step approval and revalidation, compensation through existing Saga, crash/reconciliation and actual verification. Pure policy functions are not a durable workflow or authorization.
 - UI comparison and progressive history, integration and disabled-flag regression tests. No schema change, hosted database operation, live write, feature flag change or production claim in this branch. All later phases remain blocked.
+
+## Advisory persistence follow-up
+
+Foundation workflow #3 and full CI #85 passed at 508f6e4. The internal PostgreSQL adapter now computes and records an exact proposed fixture connection-limit rollback in the existing twin_runs table. It binds incident/plan/action/revision and proposal digest, stores simulated metrics and input assumptions, and leaves action and approval state untouched. It is deliberately not exposed as an API or worker gate. Trusted observed snapshot derivation, full checkpoint persistence and Q-011 remain pending. A dedicated isolated PostgreSQL integration test is added; its result is not yet verified. No migration or hosted DB access.
