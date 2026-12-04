@@ -1,0 +1,279 @@
+{
+  "sha": "3d0c4005f3ef5bbf4248eb64fe70405048fe5e04",
+  "truncated": false,
+  "tree": [
+    {
+      "path": "fixtures/advanced/index.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "05e1217773eb96d95b84f6a76b9d47ef110df6ea",
+      "size": 8604
+    },
+    {
+      "path": "fixtures/advanced/scenario-I.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "9e4cf02e21abb5fb630a4563fe5576826d0eb6e4",
+      "size": 407493
+    },
+    {
+      "path": "fixtures/advanced/scenario-J.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3f3a105d05755ad1f2e31dd35dfe8c54aeceba68",
+      "size": 407821
+    },
+    {
+      "path": "fixtures/advanced/scenario-K.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "93c3843ef634deb64a5a3b5ec3db81ef53234669",
+      "size": 408370
+    },
+    {
+      "path": "fixtures/advanced/scenario-L.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0c3ffbc938d0ba653f39c66433db118c1b2c4dcd",
+      "size": 408474
+    },
+    {
+      "path": "fixtures/advanced/scenario-M.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1ad8ffbd80a844e2be1e78c7a80f6e366b3de083",
+      "size": 407798
+    },
+    {
+      "path": "fixtures/advanced/scenario-N.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "aba4c4901720c9e939a92626cd8454af2547e27a",
+      "size": 407057
+    },
+    {
+      "path": "fixtures/advanced/scenario-O.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "82d5c36e62af10af70882ea23cff77efccf0c134",
+      "size": 412685
+    },
+    {
+      "path": "fixtures/advanced/scenario-P.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "171bf988876687b6a196ef95f8dcc9c24ebeecdf",
+      "size": 386246
+    },
+    {
+      "path": "fixtures/advanced/variants/ambient-waypoint.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "92d90bafcf3bd0eb7a50409e092b276e184bfdf5",
+      "size": 421740
+    },
+    {
+      "path": "fixtures/advanced/variants/authorship-ambiguity.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7b0265d6a0458917c2a9d4b6d07473602e10d210",
+      "size": 408173
+    },
+    {
+      "path": "fixtures/advanced/variants/gitops-flux-slow.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4a34ec2cb0606edacfd5e9e8bd5d7cef9ac56a9a",
+      "size": 407735
+    },
+    {
+      "path": "fixtures/advanced/variants/gitops-revert-conflict.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1e089411042dee0975f1300d31619793ba18b630",
+      "size": 407920
+    },
+    {
+      "path": "fixtures/advanced/variants/gitops-sync-window.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "260023548fcf481e900ffdb5160bce53822d90e5",
+      "size": 407656
+    },
+    {
+      "path": "fixtures/advanced/variants/http2.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f5855fcaab79e24843d381f645e06afd39ef2b96",
+      "size": 407491
+    },
+    {
+      "path": "fixtures/advanced/variants/latency-queueing.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6d4ba2e238527f16606d5b5aba248f2ac9b2341f",
+      "size": 407950
+    },
+    {
+      "path": "fixtures/advanced/variants/outlier-full.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "fabeba9aeb8e02489202b2de06567452d156cad8",
+      "size": 406782
+    },
+    {
+      "path": "fixtures/advanced/variants/outlier-partial.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "39b54632783ce11c91ad7ed4826303dd863494aa",
+      "size": 407317
+    },
+    {
+      "path": "fixtures/advanced/variants/stats-missing.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "14414fbf2004b273fecb553678ac364b6a4cd012",
+      "size": 380608
+    },
+    {
+      "path": "fixtures/corrected/index.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "9c68fdaaa432938182c080f28a38c25bfd627554",
+      "size": 2901
+    },
+    {
+      "path": "fixtures/corrected/scenario-A.compact.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "588462a4d4c73415ad3a3b90ead887e4fc24ac91",
+      "size": 2083690
+    },
+    {
+      "path": "fixtures/corrected/scenario-B.compact.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7a3f20fbfdc145c7c6b3171b08953b700679b6c8",
+      "size": 2076590
+    },
+    {
+      "path": "fixtures/corrected/scenario-C.compact.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0a886bec5e106b8b1c13b7641ce5d57427833660",
+      "size": 2056316
+    },
+    {
+      "path": "fixtures/corrected/scenario-D.compact.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "9daa3dae5f772d6fb524179ed8b1c30db0c19874",
+      "size": 2256776
+    },
+    {
+      "path": "fixtures/corrected/scenario-E.compact.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1dfc118d52e32787184c66786bd0c9bbd6ad4398",
+      "size": 2092313
+    },
+    {
+      "path": "fixtures/corrected/scenario-F.compact.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "eaaca2aa62938d6d2eb65445554aefd0789a0828",
+      "size": 2081050
+    },
+    {
+      "path": "fixtures/corrected/scenario-G.compact.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "72d054a3ab3ea02adab9485f3a5cb81ca20b1ac6",
+      "size": 2081332
+    },
+    {
+      "path": "fixtures/corrected/scenario-H.compact.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "cf33862a35ccda5b691dac0dab5b727c4125edd0",
+      "size": 2034132
+    },
+    {
+      "path": "fixtures/index.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "39952b747c1b2a787477ac616d9ef8e4fb4b135e",
+      "size": 3243
+    },
+    {
+      "path": "fixtures/scenario-A.compact.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6624d305d8e8f3373bf77c0404965295702bf549",
+      "size": 2082448
+    },
+    {
+      "path": "fixtures/scenario-B.compact.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d4f684536ddf31b61dc5fddd2114949c9fa1a884",
+      "size": 2076808
+    },
+    {
+      "path": "fixtures/scenario-C.compact.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "298c508201068935043e41482475a99dcf6a42b4",
+      "size": 2056029
+    },
+    {
+      "path": "fixtures/scenario-D.compact.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "868dba76d0a9ba6230fe076ae0a64cfa9ed676eb",
+      "size": 2256245
+    },
+    {
+      "path": "fixtures/scenario-E.compact.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "13479c7394eb2ab6ecd510df890dd7aa9b594fea",
+      "size": 2092085
+    },
+    {
+      "path": "fixtures/scenario-F.compact.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f5ec61de3e040330dfcb8f63c755d39a693a478e",
+      "size": 2079981
+    },
+    {
+      "path": "fixtures/scenario-G.compact.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "88dacfe2e5cd2835bc52036aafa34d757adb9297",
+      "size": 2079981
+    },
+    {
+      "path": "fixtures/scenario-H.compact.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "82673896c2020a06a21129929a259168a4a69104",
+      "size": 2033752
+    },
+    {
+      "path": "quarantine_do_not_feed_to_ai/llm-faults.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f086c1d4f252140236cfd54c0e3d81e87ba95a52",
+      "size": 4476
+    },
+    {
+      "path": "quarantine_do_not_feed_to_ai/scenario-Q.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a848478e9865334142b80643b28a0f99cb87a4bf",
+      "size": 407845
+    }
+  ]
+}

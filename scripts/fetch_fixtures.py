@@ -107,11 +107,15 @@ def inventory(tree: dict[str, object]) -> dict[str, tuple[str, int, str]]:
     return result
 
 
-def import_fixtures(destination: Path) -> int:
+def import_fixtures(
+    destination: Path, *, tree_data: dict[str, object] | None = None
+) -> int:
     if destination.exists():
         raise FileExistsError("Refusing to replace an existing fixture directory")
     destination.parent.mkdir(parents=True, exist_ok=True)
-    tree = json.loads(download(f"{BASE}/git/trees/{TREE}?recursive=1", 2_000_000))
+    # The inventory is pinned to the reviewed tree; avoid unauthenticated API rate limits.
+    manifest = Path(__file__).resolve().parents[1] / "fixtures" / "PINNED_TREE.json"
+    tree = tree_data if tree_data is not None else json.loads(manifest.read_text(encoding="utf-8"))
     files = inventory(tree)
     with tempfile.TemporaryDirectory(prefix="s02-", dir=destination.parent) as tmp:
         stage = Path(tmp) / "fixtures"

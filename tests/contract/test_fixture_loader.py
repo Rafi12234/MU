@@ -33,7 +33,7 @@ def test_verified_import(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
 
     monkeypatch.setattr(fetch, "download", fake_download)
     out = tmp_path / "fixtures"
-    assert fetch.import_fixtures(out) == 39
+    assert fetch.import_fixtures(out, tree_data=tree) == 39
     assert (out / "advanced/scenario-Q.json").read_bytes() == data
     assert (out / "agentic/llm-faults.json").read_bytes() == data
     assert hashlib.sha256(data).hexdigest() in (out / "PROVENANCE.md").read_text()
@@ -59,7 +59,7 @@ def test_corruption_leaves_no_partial_files(
     monkeypatch.setattr(fetch, "download", fake_download)
     out = tmp_path / "fixtures"
     with pytest.raises(ValueError, match="digest mismatch"):
-        fetch.import_fixtures(out)
+        fetch.import_fixtures(out, tree_data=tree)
     assert not out.exists()
 
 
