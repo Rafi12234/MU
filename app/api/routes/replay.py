@@ -15,6 +15,7 @@ from sqlalchemy import select, text, update
 from app.adapters.fixtures.adapters import FixtureLogQuery, FixtureMetricsQuery, FixtureTraceQuery
 from app.adapters.fixtures.ingest import SCENARIOS, load_pinned, persist
 from app.adapters.reasoning.bounded import BoundedReasoning, RulesReasoning
+from app.adapters.reasoning.context import diff_value, observed_context, safe_item
 from app.adapters.reasoning.gemini import GeminiTransport
 from app.adapters.reasoning.learning import FeedbackReasoning, LearningStore
 from app.adapters.storage.repositories import Repositories
@@ -165,6 +166,7 @@ async def analyze(id: str, payload: AnalyzeInput, principal: CurrentPrincipal,
         run = repo.get_on(conn, "fixture_runs", run_id=row["run_id"])
         links = repo.list_on(conn, "incident_observations", {"incident_id": id}, limit=5000)
         revisions = repo.list_on(conn, "config_revisions", {"run_id": row["run_id"]})
+        observed = observed_context(conn, repo, row, links)
     svc, start, end = row["service_id"], run["window_start"], run["window_end"]
     if payload.telemetry == "live":
         batches = await asyncio.gather(
@@ -182,18 +184,28 @@ async def analyze(id: str, payload: AnalyzeInput, principal: CurrentPrincipal,
             FixtureLogQuery(bundle).query(svc, start, end, incident_id=id),
             FixtureTraceQuery(bundle).query(svc, start, end, incident_id=id),
         )
-    known = [link["observation_id"] for link in links]
+    known = [item["id"] for item in observed["observations"]]
+    linked_revisions = {link["observation_id"] for link in links
+                        if link["observation_kind"] == "revision"}
     candidates = [{
         "candidate_id": rev["id"], "object_kind": rev["object_kind"],
         "object_name": rev["object_name"], "field": rev["field"],
         "previous_value": rev["previous_value"], "current_value": rev["current_value"],
         "change_event": rev["id"], "actor": rev["author"] or "unknown",
+        "observed_diff": [diff_value(rev["previous_value"]), diff_value(rev["current_value"])],
+        "effective_time": str(rev["effective_at"] or rev["committed_at"]),
+        "source_type": rev["source_type"],
         "corroborated": False, "evidence_ids": [],
-    } for rev in revisions[:20]]
+    } for rev in revisions[:12] if rev["id"] in linked_revisions]
+    candidates = [c for c in candidates if safe_item({
+        k: v for k, v in c.items() if k not in {"actor", "previous_value", "current_value"}
+    })]
+    known.extend(c["candidate_id"] for c in candidates)
     context = {
         "incident_id": id, "service": svc, "summary": row["summary"],
-        "evidence_ids": known[:50], "candidates": candidates,
-        "metrics": {"series_count": sum(len(b.metrics) for b in batches),
+        "evidence_ids": known, "candidates": candidates,
+        "metrics": {**observed, "requested_query_mode": payload.telemetry,
+                    "series_count": sum(len(b.metrics) for b in batches),
                     "log_count": sum(len(b.logs) for b in batches),
                     "span_count": sum(len(b.traces) for b in batches)},
     }
@@ -211,6 +223,8 @@ async def analyze(id: str, payload: AnalyzeInput, principal: CurrentPrincipal,
     finally:
         if transport is not None:
             await transport.close()
+    provider = ("gemini" if transport is not None and proposal.trajectory_steps
+                and not proposal.degraded else "unavailable_or_rules")
     gaps = [encoded(asdict(g)) for b in batches for g in b.gaps]
     with repo.db.transaction() as conn:
         current = locked(conn, repo, id)
@@ -241,7 +255,8 @@ async def analyze(id: str, payload: AnalyzeInput, principal: CurrentPrincipal,
         event_on(conn, id, HistoryEventType.CAUSE_DECLINED, principal,
                  "Causal corroboration pending; human review", current, after)
     return {"incident_id": id, "proposal": encoded(asdict(proposal)), "gaps": gaps,
-            "status": "NEEDS_REVIEW", "telemetry": payload.telemetry}
+            "status": "NEEDS_REVIEW", "telemetry": payload.telemetry, "provider": provider,
+            "federated_model": "not_promoted"}
 
 
 class ControlInput(Command):

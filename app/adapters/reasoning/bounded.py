@@ -25,7 +25,11 @@ SYSTEM = (
     "Return one JSON object: either {kind:review,reason:string}, "
     "{kind:attribution,candidate_id:string,evidence_ids:[string],reason:string}, "
     "or {kind:tool,tool:string,args:object}. Use only supplied IDs and read-only tools. "
-    "Never invent facts or numerical confidence. Never execute changes."
+    "Compare change timing, metric symptoms, log failure categories and failed spans. "
+    "Select the most plausible candidate only when supported by cited observations; "
+    "otherwise request review and explain missing evidence. A candidate is a hypothesis "
+    "until independently corroborated. Never invent facts or numerical confidence. "
+    "Never execute changes."
 )
 
 
@@ -132,6 +136,7 @@ class BoundedReasoning:
             {k: v for k, v in c.items() if k in {
                 "candidate_id", "object_kind", "object_name", "field",
                 "change_event", "evidence_ids", "corroborated",
+                "observed_diff", "effective_time", "source_type",
             }} for c in candidates.values()
         ]
         safe = {
@@ -172,7 +177,7 @@ class BoundedReasoning:
                 fallback = await RulesReasoning().step(context, (), budget)
                 return ReasoningProposal(
                     fallback.attribution, fallback.needs_review, fallback.missing_evidence,
-                    fallback.narrative, tuple(steps), True,
+                    "Gemini unavailable; " + fallback.narrative, tuple(steps), True,
                 )
             self.failures = 0
             if reply.tokens <= 0 or reply.tokens > tokens:
@@ -188,8 +193,16 @@ class BoundedReasoning:
             digest = hashlib.sha256(canonical(output).encode()).hexdigest()
             seen[digest] = seen.get(digest, 0) + 1
             kind = output.get("kind")
+            reason = output.get("reason", "")
+            if not isinstance(reason, str) or len(reason) > 800:
+                return review("Invalid model explanation", steps=tuple(steps))
+            if (scan_untrusted_text("model explanation", reason).suspected_injection
+                    or isinstance(sanitize_for_purpose(
+                        {"summary": reason}, Role.SRE, "internal_ui", "model explanation",
+                    ), Denied)):
+                return review("Unsafe model explanation", steps=tuple(steps))
             steps.append(TrajectoryStep(
-                index + 1, digest, "Validated proposal envelope",
+                index + 1, digest, reason or "Validated proposal envelope",
                 str(output.get("tool", "")) if kind == "tool" else "",
                 {}, str(kind), ("strict JSON", "known IDs", "bounded"),
                 (time.monotonic() - start) * 1000, reply.tokens, reply.model,
@@ -197,17 +210,30 @@ class BoundedReasoning:
             if seen[digest] >= 3:
                 return review("Repeated proposal detected", steps=tuple(steps))
             if kind == "review" and set(output) == {"kind", "reason"}:
-                return review("Model requested human review", steps=tuple(steps))
+                return review("Model requested human review: " + reason, steps=tuple(steps))
             if kind == "attribution" and set(output) == {
                 "kind", "candidate_id", "evidence_ids", "reason",
             }:
                 candidate = candidates.get(output["candidate_id"])
                 cited = output["evidence_ids"]
+                if not candidate or not cited:
+                    return review("Invalid candidate or evidence", steps=tuple(steps))
                 if (
-                    not candidate or candidate.get("corroborated") is not True
-                    or not cited or not set(cited) <= set(candidate.get("evidence_ids", []))
+                    candidate.get("corroborated") is not True
+                    or not set(cited) <= set(candidate.get("evidence_ids", []))
                 ):
-                    return review("Cause not independently corroborated", steps=tuple(steps))
+                    hypothesis = (
+                        f"Unconfirmed Gemini hypothesis: {candidate['object_name']} / "
+                        f"{candidate['field']} ({candidate['candidate_id']}). {reason}"
+                    )
+                    # Persist the candidate and exact references; no attribution or write.
+                    steps[-1] = TrajectoryStep(
+                        index + 1, digest, hypothesis,
+                        "", {"candidate_id": candidate["candidate_id"], "evidence_ids": cited},
+                        "hypothesis", ("strict JSON", "known IDs", "human review"),
+                        (time.monotonic() - start) * 1000, reply.tokens, reply.model,
+                    )
+                    return review(hypothesis, steps=tuple(steps))
                 return ReasoningProposal(
                     _candidate(candidate, cited), False, (), "Evidence-bound candidate selected",
                     tuple(steps), False,
