@@ -1,6 +1,7 @@
 """Isolated PostgreSQL and file-backed fixture simulator integration."""
 from __future__ import annotations
 
+import base64
 import json
 import os
 import subprocess
@@ -16,10 +17,14 @@ from app.adapters.storage.repositories import Repositories
 from app.api.main import create_app
 from app.worker.runner import Worker
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 from sqlalchemy.engine import make_url
 
 
-def test_approval_queue_effect_and_replay(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+@pytest.mark.parametrize("checkpoints_enabled", [False, True])
+def test_approval_queue_effect_and_replay(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, checkpoints_enabled: bool,
+) -> None:
     url = os.getenv("POSTGRES_TEST_URL")
     if not url:
         pytest.skip("isolated PostgreSQL integration job required")
@@ -59,6 +64,12 @@ def test_approval_queue_effect_and_replay(monkeypatch: pytest.MonkeyPatch, tmp_p
         repo.insert_on(conn, "incident_observations", {
             "incident_id": incident, "observation_kind": "request", "observation_id": obs,
         })
+    flags = tmp_path / "extensions.yaml"
+    flags.write_text("extensions:\n  checkpoints_progressive: " +
+                     str(checkpoints_enabled).lower() + "\n", encoding="utf-8")
+    monkeypatch.setenv("EXTENSIONS_CONFIG_PATH", str(flags))
+    monkeypatch.setenv("APP_ENCRYPTION_KEY", base64.b64encode(b"x" * 32).decode())
+    monkeypatch.setenv("APP_ENCRYPTION_KEY_ID", "test-only")
     monkeypatch.setenv("AUTH_SIGNING_SECRET", "test-only-secret-0123456789-abcdef")
     monkeypatch.setenv("AUTH_DEMO_ENABLED", "true")
     sim = SimulatedCluster.create(tmp_path / "cluster.json", {
@@ -94,6 +105,17 @@ def test_approval_queue_effect_and_replay(monkeypatch: pytest.MonkeyPatch, tmp_p
         assert approval.status_code == 200, approval.text
         queued = client.post(endpoint+"/actions", headers=headers, json=execute)
         assert queued.status_code == 200, queued.text
+        with db.engine.connect() as conn:
+            cp = conn.execute(text(
+                "SELECT * FROM checkpoints WHERE action_id=:id"
+            ), {"id": a["id"]}).mappings().one_or_none()
+            assert (cp is not None) == checkpoints_enabled
+            if cp is not None:
+                assert len(cp["before_nonce"]) == 12 and len(cp["before_cipher"]) >= 16
+                assert cp["diff_digest"] == a["args_digest"]
+                assert conn.execute(text(
+                    "SELECT status FROM progress_steps WHERE checkpoint_id=:id"
+                ), {"id": cp["id"]}).scalar_one() == "PENDING"
         # Kill a real child process after the durable fixture effect but before DB commit.
         child = subprocess.run(
             [sys.executable, "-c", """
@@ -164,6 +186,11 @@ raise SystemExit(87)
                              json={**actor, "note": "fixture recovery verified"})
         assert closed.status_code == 200, closed.text
         assert closed.json()["status"] == "RESOLVED"
+        if cp is not None:
+            with db.engine.connect() as conn:
+                assert conn.execute(text(
+                    "SELECT status FROM progress_steps WHERE checkpoint_id=:id"
+                ), {"id": cp["id"]}).scalar_one() == "VERIFIED"
 
         # R14: same-run evidence correction and durable review on the closed incident.
         correction = {

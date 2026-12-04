@@ -4,6 +4,7 @@ WORKDIR /srv/app
 COPY pyproject.toml uv.lock ./
 COPY app app
 COPY extensions extensions
+COPY config config
 RUN uv sync --frozen --no-dev
 EXPOSE 8000
 CMD ["/srv/app/.venv/bin/uvicorn", "app.api.main:app", "--host", "0.0.0.0", "--port", "8000"]

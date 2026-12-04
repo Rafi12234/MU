@@ -17,3 +17,7 @@
 ## Advisory persistence follow-up
 
 Foundation workflow #3 and full CI #85 passed at 508f6e4. The internal PostgreSQL adapter now computes and records an exact proposed fixture connection-limit rollback in the existing twin_runs table. It binds incident/plan/action/revision and proposal digest, stores simulated metrics and input assumptions, and leaves action and approval state untouched. It is deliberately not exposed as an API or worker gate. Trusted observed snapshot derivation, full checkpoint persistence and Q-011 remain pending. A dedicated isolated PostgreSQL integration test is added; its result is not yet verified. No migration or hosted DB access.
+
+## Scoped checkpoint execution follow-up
+
+CI #88 and B15 #6 passed for the report persistence baseline. This follow-up adds strict default-off YAML flags, encrypted before-image and pending step in the same approved enqueue transaction, worker scope/digest/key/expiry checks before new fixture effect, receipt reconciliation after a crash, and a verified/held step from later stored observations. The original integration test is parametrized with flags off and on. Actual CI results for this follow-up remain pending. This is still a single scoped rollback, not partitioned rollout or compensation. No real infrastructure revision or successful Q-011 is claimed. G5 remains open.

@@ -10,6 +10,7 @@ from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.engine import Connection
 
+from app.adapters.storage.checkpoint_store import mark_verified_on
 from app.adapters.storage.repositories import Repositories
 from app.api.auth import CurrentPrincipal
 from app.api.routes.commands import Command, locked, new_id, require_actor, transition
@@ -125,6 +126,12 @@ def verify(id: str, payload: VerificationInput, principal: CurrentPrincipal,
             "hold_completed_at": after_run["window_end"],
             "verification_status": "VERIFIED" if verified else "INCONCLUSIVE",
         })
+        checkpoint = mark_verified_on(conn, action["id"], verified=verified)
+        if checkpoint is not None:
+            event_on(conn, id, HistoryEventType.STEP_VERIFIED if verified
+                     else HistoryEventType.EXPANSION_HELD, principal,
+                     "Checkpointed step evaluated against later fixture observations", {},
+                     {"checkpoint_id": checkpoint, "verified": verified})
         event_id = event_on(conn, id, HistoryEventType.RECOVERY_VERIFIED, principal,
                             "Fixture-time observed verification; not live recovery", {}, {
                                 "verified": verified, "cause_removed": cause,

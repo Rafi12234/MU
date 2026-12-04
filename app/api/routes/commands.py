@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select, update
 from sqlalchemy.engine import Connection
 
+from app.adapters.storage.checkpoint_store import create_checkpoint_on
 from app.adapters.storage.outbox import Outbox
 from app.adapters.storage.repositories import Repositories
 from app.api.auth import CurrentPrincipal, Principal
@@ -32,6 +33,7 @@ from app.core.domain.errors import DomainError, InvalidInputError, InvalidStateT
 from app.core.domain.models import ApprovalRecord, ConfigRevision, Incident, RemediationAction
 from app.core.policies.safety_chain import SafetyChain
 from app.core.policies.safety_types import ControllerState, SafetyContext, compute_args_digest
+from app.extension_flags import load_b15_flags
 
 router = APIRouter()
 
@@ -355,6 +357,19 @@ def execute(id: str, payload: ExecuteInput, principal: CurrentPrincipal,
         if row["status"] != "AWAITING_APPROVAL":
             raise InvalidStateTransitionError("Execution not pending", "Reload incident")
         check_action(conn, repo, row, action)
+        job_payload = {"incident_id": id, "action_id": action["id"]}
+        if load_b15_flags().checkpoints:
+            run = repo.get_on(conn, "fixture_runs", run_id=row["run_id"])
+            if run["adapter_mode"] != "fixture":
+                raise InvalidInputError("Checkpoint mode is fixture only", "Use isolated replay")
+            try:
+                identifier = create_checkpoint_on(conn, action_from(action))
+            except ValueError as exc:
+                raise InvalidInputError("Checkpoint unavailable", "Check encryption and scope") from exc
+            job_payload["checkpoint_id"] = identifier
+            event_on(conn, id, HistoryEventType.CHECKPOINT_CREATED, principal,
+                     "Encrypted scoped checkpoint committed with dispatch intent", {},
+                     {"checkpoint_id": identifier, "action_id": action["id"]})
         after = transition(conn, repo, row, "EXECUTING")
         event_id = event_on(conn, id, HistoryEventType.STAGE_TRANSITIONED, principal,
                             "Action queued for independent worker", row, after)
@@ -362,5 +377,5 @@ def execute(id: str, payload: ExecuteInput, principal: CurrentPrincipal,
         conn.execute(update(table).where(table.c.id == action["id"])
                      .values(execution_state="QUEUED"))
         Outbox.enqueue_on(conn, job_id, action["idempotency_key"], "execute_action", event_id,
-                          {"incident_id": id, "action_id": action["id"]})
+                          job_payload)
         return {**result, "status": "QUEUED", "replayed": False}

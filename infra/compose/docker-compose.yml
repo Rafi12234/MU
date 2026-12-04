@@ -8,6 +8,8 @@ services:
     environment:
       API_INSTANCE_ID: api-1
       POSTGRES_URL: ${POSTGRES_URL:-}
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:-}
+      APP_ENCRYPTION_KEY_ID: ${APP_ENCRYPTION_KEY_ID:-}
       AUTH_SIGNING_SECRET: ${AUTH_SIGNING_SECRET:-}
       AUTH_DEMO_ENABLED: ${AUTH_DEMO_ENABLED:-false}
       REQUIRE_WORKER: ${REQUIRE_WORKER:-false}
@@ -28,6 +30,8 @@ services:
     environment:
       API_INSTANCE_ID: api-2
       POSTGRES_URL: ${POSTGRES_URL:-}
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:-}
+      APP_ENCRYPTION_KEY_ID: ${APP_ENCRYPTION_KEY_ID:-}
       AUTH_SIGNING_SECRET: ${AUTH_SIGNING_SECRET:-}
       AUTH_DEMO_ENABLED: ${AUTH_DEMO_ENABLED:-false}
       REQUIRE_WORKER: ${REQUIRE_WORKER:-false}
@@ -99,6 +103,8 @@ services:
     command: ["/srv/app/.venv/bin/python", "-m", "app.worker.runner"]
     environment:
       POSTGRES_URL: ${POSTGRES_URL:-}
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:-}
+      APP_ENCRYPTION_KEY_ID: ${APP_ENCRYPTION_KEY_ID:-}
       SIMULATED_CLUSTER_PATH: ${SIMULATED_CLUSTER_PATH:-}
     volumes:
       - workerstate:/srv/state

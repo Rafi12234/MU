@@ -9,6 +9,11 @@ from pathlib import Path
 from sqlalchemy import text, update
 
 from app.adapters.git_remediation.simulated import SimulatedCluster
+from app.adapters.storage.checkpoint_store import (
+    mark_applied_on,
+    mark_held_on,
+    validate_checkpoint_on,
+)
 from app.adapters.storage.outbox import Outbox
 from app.adapters.storage.postgres import Database
 from app.adapters.storage.repositories import Repositories
@@ -17,6 +22,7 @@ from app.api.routes.commands import action_from, check_action, locked, transitio
 from app.api.routes.read import event_on
 from app.core.domain.enums import HistoryEventType, Role
 from app.core.domain.errors import DomainError
+from app.extension_flags import load_b15_flags
 
 
 class Worker:
@@ -44,12 +50,17 @@ class Worker:
             domain = action_from(action)
             principal = Principal("fixture-worker", Role.SRE)
             table = self.repo.table("remediation_actions")
+            checkpoint = job["payload"].get("checkpoint_id")
             try:
                 if self.simulator is None:
                     raise ValueError("Fixture simulator not configured")
                 # Reconcile a previously committed effect before considering another execution.
                 outcome = self.simulator.reconcile(domain)
+                if checkpoint is not None:
+                    validate_checkpoint_on(conn, domain, checkpoint, reconciled=outcome is not None)
                 if outcome is None:
+                    if checkpoint is not None and not load_b15_flags().checkpoints:
+                        raise ValueError("Checkpoint extension disabled after queueing")
                     if incident["status"] != "EXECUTING" or action["execution_state"] != "QUEUED":
                         raise ValueError("Execution no longer pending")
                     check_action(conn, self.repo, incident, action)
@@ -58,6 +69,11 @@ class Worker:
                         raise ValueError("Live remediation disabled")
                     self.simulator.dry_run(domain)
                     outcome = self.simulator.execute(domain)
+                if checkpoint is not None:
+                    mark_applied_on(conn, domain, checkpoint, outcome)
+                    event_on(conn, incident["id"], HistoryEventType.STEP_APPLIED, principal,
+                             "Scoped fixture receipt reconciled; verification pending", {},
+                             {"checkpoint_id": checkpoint})
                 conn.execute(update(table).where(table.c.id == action["id"]).values(
                     execution_state="EXECUTED", outcome_payload=outcome, dry_run_verdict="PASS",
                 ))
@@ -66,6 +82,11 @@ class Worker:
                          "Simulated effect recorded; actual recovery unverified", incident, after)
                 state, error = "DONE", None
             except (DomainError, ValueError):
+                if checkpoint is not None:
+                    mark_held_on(conn, checkpoint, reason="Safety or reconciliation refusal")
+                    event_on(conn, incident["id"], HistoryEventType.EXPANSION_HELD, principal,
+                             "No further checkpointed effect authorized", {},
+                             {"checkpoint_id": checkpoint})
                 conn.execute(update(table).where(table.c.id == action["id"]).values(
                     execution_state="REFUSED", outcome_payload={"mode": "simulated",
                                                                "reason": "Safety refusal"},
