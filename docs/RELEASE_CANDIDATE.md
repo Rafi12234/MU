@@ -1,16 +1,13 @@
 # R03 release candidate — selected scope and evidence
 
-**State:** engineering candidate, human approval pending. This document records
-the tested foundation at parent commit `0795883d813f921432925f6dab261c4c366e815b`.
-The R03 documentation and clean-image workflow are new changes; their own exact
-head must pass CI before merge. No freeze or final demo has been performed.
+**State:** engineering candidate, human approval pending. B18 follow-up merged at `6e5acb100868988d2c6003668ecddf6d2d5de65c`. Final R03/H05 tooling requires exact-head CI. No freeze or final demo has been performed.
 
 ## Final-wave decisions
 
 | Phase | Disposition |
 | --- | --- |
-| 36 H04 | Optional credentials not supplied; Telegram is cut from selected scope. No credential requested or stored. |
-| 37 B18 | Explicitly leave Telegram disabled, as allowed by the pipeline. In-app inbox remains available. TG01–TG12 and live Bot API smoke not run; not claimed. |
+| 36 H04 | Operator reported direct Bot API test success and private local credentials. No credential copied to Git. |
+| 37 B18 | Notify-only adapter merged; default-off. Dedicated CI passed six unit and four isolated integration tests. Full TG01–TG12 and live application delivery remain open. |
 | 38 R03 | README, environment guidance, release evidence, clean-image reproduction and rehearsal checklist prepared. Exact-head regression and local rehearsal still required. |
 | 39 H05 | Human must approve scope and exact green commit, record freeze and perform demo. Not approved or frozen. |
 
@@ -80,4 +77,8 @@ See [demo runbook](DEMO_RUNBOOK.md) and [human freeze checklist](RELEASE_FREEZE.
 
 ## Reopened notification scope (B18 follow-up)
 
-The earlier H04/B18 cut above was the previous candidate's scope, not a permanent removal. The owner requested Telegram and reported private credentials plus direct Bot API test success. See [B18](implementation/B18_WIP.md) for default-off adapter, setup and limitations. Actual application delivery, G5 and full TG01–TG12 remain open. H05 must review the new exact commit after regression; the previous candidate is not frozen.
+The earlier H04/B18 cut was the previous candidate's scope, superseded by the decisions above. The owner requested Telegram and reported private credentials plus direct Bot API test success. See [B18](implementation/B18_WIP.md) for default-off adapter, setup and limitations. Actual application delivery, G5 and full TG01–TG12 remain open. H05 must review the new exact commit after regression; the previous candidate is not frozen.
+
+## Updated release verification
+
+B18 exact-head push and PR checks all passed: [PR #9](https://github.com/Rafi12234/MU/pull/9), [B18 #2](https://github.com/Rafi12234/MU/actions/runs/47443097420), [full PR CI](https://github.com/Rafi12234/MU/actions/runs/47443252694). The final clean-image check additionally verifies that the disabled Telegram endpoint refuses a platform operator and that viewers cannot send. The local `scripts/smoke_telegram_app.py --send-test` explicitly queues one synthetic message and records the actual notification status without secrets. The reported checkout SHA is not deployed-image attestation. H05 CI evidence collector reads the seven required push workflows at exact current main, refuses stale/missing/red runs, and cannot freeze or approve. See [freeze checklist](RELEASE_FREEZE.md).

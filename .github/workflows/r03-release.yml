@@ -7,6 +7,9 @@ on:
       - 'docs/DEMO_RUNBOOK.md'
       - 'docs/RELEASE_FREEZE.md'
       - 'scripts/smoke_release_image.py'
+      - 'scripts/smoke_telegram_app.py'
+      - 'scripts/release_evidence.py'
+      - 'tests/unit/test_release_evidence.py'
       - 'infra/compose/Dockerfile.api'
       - '.github/workflows/r03-release.yml'
   pull_request:
@@ -16,6 +19,9 @@ on:
       - 'docs/DEMO_RUNBOOK.md'
       - 'docs/RELEASE_FREEZE.md'
       - 'scripts/smoke_release_image.py'
+      - 'scripts/smoke_telegram_app.py'
+      - 'scripts/release_evidence.py'
+      - 'tests/unit/test_release_evidence.py'
       - 'infra/compose/Dockerfile.api'
       - '.github/workflows/r03-release.yml'
   workflow_dispatch:
@@ -45,7 +51,8 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - run: uv python install 3.12
       - run: uv sync --extra dev --frozen
-      - run: uv run --no-sync ruff check scripts/smoke_release_image.py
+      - run: uv run --no-sync ruff check scripts tests/unit/test_release_evidence.py
+      - run: uv run --no-sync pytest -q tests/unit/test_release_evidence.py
       - run: uv run --no-sync alembic upgrade head
       - run: uv run --no-sync alembic upgrade head
       - run: uv run --no-sync python -m app.adapters.storage.schema_check

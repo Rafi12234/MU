@@ -34,3 +34,7 @@ Once explicitly approved, record the exact tested commit without changing its
 tree, and preserve its evidence. Do not commit after freeze unless the human
 reopens it and approves a new candidate after regression. This template does
 not constitute approval or a freeze.
+
+## Collect exact-commit evidence (no automatic approval)
+
+After the final merge and all seven main push workflows, run the **H05 release evidence** workflow manually on main. It uploads `ci-evidence.json`, or fails if a required workflow is missing, running or unsuccessful. It never creates a tag, edits main or marks human approval. For local Telegram rehearsal, use `uv run python scripts/smoke_telegram_app.py --send-test` after enabling the local notifier and explicitly authorizing one synthetic test. Check the actual received message on your account. `SENT` is Bot API acceptance, not proof of human receipt. Save the ignored `release-evidence/telegram-smoke.json` and record your actual rehearsal and approval separately.
