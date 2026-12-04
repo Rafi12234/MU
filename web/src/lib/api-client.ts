@@ -1,5 +1,6 @@
 import type {
   ApiErrorBody,
+  CorrectionInputDto,
   AuthSwitchRoleResponseDto,
   CloseIncidentRequestDto,
   CloseIncidentResponseDto,
@@ -139,7 +140,10 @@ export const apiClient = {
   },
 
   async getIncidents(params?: IncidentsQueryParams): Promise<IncidentSummaryDto[]> {
-    if (USE_MOCKS) return MOCK_INCIDENTS;
+    if (USE_MOCKS) return MOCK_INCIDENTS.filter(i =>
+      (!params?.severity || i.severity === params.severity) &&
+      (!params?.status || i.status === params.status) &&
+      (!params?.service || i.service === params.service));
     return requestJson<IncidentSummaryDto[]>(`/incidents${buildQueryString(params)}`);
   },
 
@@ -156,6 +160,23 @@ export const apiClient = {
       return detail;
     }
     return requestJson<IncidentDetailDto>(`/incidents/${encodeURIComponent(id)}`);
+  },
+
+  async analyzeIncident(id: string, actor: string, telemetry: "fixture" | "live"): Promise<Record<string, unknown>> {
+    if (USE_MOCKS) throw new Error("Analysis requires connected API");
+    return requestJson(`/incidents/${encodeURIComponent(id)}/analyze`, {
+      method: "POST", body: JSON.stringify({ actor, telemetry }),
+    });
+  },
+  async correctIncident(id: string, payload: CorrectionInputDto): Promise<Record<string, unknown>> {
+    if (USE_MOCKS) throw new Error("Corrections require connected API");
+    return requestJson(`/incidents/${encodeURIComponent(id)}/corrections`, {
+      method: "POST", body: JSON.stringify(payload),
+    });
+  },
+  async getEvidence(id: string): Promise<Array<Record<string, unknown>>> {
+    if (USE_MOCKS) return [];
+    return requestJson(`/incidents/${encodeURIComponent(id)}/evidence`);
   },
 
   async submitAttribution(

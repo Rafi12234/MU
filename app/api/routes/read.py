@@ -99,7 +99,9 @@ RULES = (
 )
 
 
-def slo_dto(conn: Connection, repo: Repositories, row: dict[str, Any]) -> dict[str, Any]:
+def slo_dto(
+    conn: Connection, repo: Repositories, row: dict[str, Any], run_id: str | None = None,
+) -> dict[str, Any]:
     rules = tuple(ExclusionRule(
         id=rid, description=description, field=field, operator="eq", value=True,
         enabled=bool(row["exclusions"].get(key, True)),
@@ -114,10 +116,11 @@ def slo_dto(conn: Connection, repo: Repositories, row: dict[str, Any]) -> dict[s
     )
     run = conn.execute(text("""
         SELECT r.run_id,r.window_start,r.window_end FROM fixture_runs r
-        WHERE EXISTS(SELECT 1 FROM request_observations o
+        WHERE (CAST(:run_id AS text) IS NULL OR r.run_id=:run_id)
+          AND EXISTS(SELECT 1 FROM request_observations o
                      WHERE o.run_id=r.run_id AND o.service=:service)
         ORDER BY r.created_at DESC,r.run_id DESC LIMIT 1
-    """), {"service": config.service}).mappings().one_or_none()
+    """), {"service": config.service, "run_id": run_id}).mappings().one_or_none()
     result: dict[str, Any] | None = None
     if run is not None:
         table = repo.table("request_observations")
@@ -233,7 +236,10 @@ def incident(id: str, principal: CurrentPrincipal, app: State) -> dict[str, Any]
         return {
             "incident": incident_dto(row), "attribution": row["attributed_cause"],
             "actions": repo.list_on(conn, "remediation_actions", {"incident_id": id}),
-            "indicator": slo_dto(conn, repo, configs[0])["current_evaluation"] if configs else None,
+            "indicator": (
+                slo_dto(conn, repo, configs[0], row["run_id"])["current_evaluation"]
+                if configs and row["run_id"] else None
+            ),
             "blast_radius": row["blast_radius"] or None,
             "evidence_links": repo.list_on(conn, "incident_observations", {"incident_id": id}),
             "query_records": [query_dto(q) for q in repo.list_on(
@@ -381,4 +387,36 @@ def observations(
         if not any(result[k] for k in ("requests", "metrics", "logs", "spans")):
             result["gaps"].append({"gap_type": "NO_DATA", "backend": "fixture",
                                   "description": "No matching observations", "degraded": True})
+    return result
+
+
+@router.get("/incidents/{id}/evidence")
+def linked_evidence(id: str, principal: CurrentPrincipal, app: State) -> list[dict[str, Any]]:
+    principal.require("read")
+    repo = app.repositories()
+    result: list[dict[str, Any]] = []
+    tables = {"request": "request_observations", "metric": "metric_series",
+              "log": "log_lines", "span": "trace_spans", "revision": "config_revisions"}
+    with repo.db.engine.connect() as conn:
+        incident = repo.get_on(conn, "incidents", id=id)
+        links = repo.list_on(conn, "incident_observations", {"incident_id": id}, limit=1000)
+        for kind, name in tables.items():
+            ids = [link["observation_id"] for link in links if link["observation_kind"] == kind]
+            if not ids:
+                continue
+            table = repo.table(name)
+            cols = [c for c in table.c if not c.name.startswith("restricted_")]
+            rows = conn.execute(select(*cols).where(
+                table.c.run_id == incident["run_id"], table.c.id.in_(ids),
+            ).order_by(table.c.id)).mappings()
+            for row in rows:
+                data = encoded(dict(row))
+                # Raw provenance and merchant/request identifiers are not required for display.
+                for key in ("merchant_id", "raw_req_id", "request_identity", "request_id",
+                            "author", "merger", "source_actor", "service_account", "provenance"):
+                    data.pop(key, None)
+                check = sanitize_for_purpose(data, principal.role, "internal_ui", "linked evidence")
+                result.append({"kind": kind, "id": row["id"],
+                               "data": {"restricted": True} if isinstance(check, Denied)
+                               else check.data})
     return result

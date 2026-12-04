@@ -1,5 +1,6 @@
 import { Route, Routes } from "react-router-dom";
 import { OperationsOverview, ServiceMap } from "@/features/overview/OperationsOverview";
+import { IncidentsPage } from "@/features/incidents/IncidentsPage";
 import { AppShell } from "./AppShell";
 import { PlaceholderPage } from "@/features/overview/PlaceholderPage";
 
@@ -9,15 +10,8 @@ export function App() {
       <Routes>
         <Route path="/" element={<OperationsOverview />} />
         <Route path="/topology" element={<ServiceMap />} />
-        <Route
-          path="/incidents"
-          element={
-            <PlaceholderPage
-              title="Incidents"
-              description="Incident list, attribution diff, and PromQL/LogQL/TraceQL evidence."
-            />
-          }
-        />
+        <Route path="/incidents" element={<IncidentsPage />} />
+        <Route path="/incidents/:id" element={<IncidentsPage />} />
         <Route
           path="/plans"
           element={

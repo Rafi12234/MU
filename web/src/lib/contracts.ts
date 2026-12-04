@@ -216,6 +216,10 @@ export interface AttributionDto {
 }
 
 export interface IncidentSummaryDto {
+  run_id?: string | null;
+  version?: number;
+  autonomy_level?: AutonomyLevel;
+  kill_switch_active?: boolean;
   id: string;
   service: string;
   summary: string;
@@ -253,6 +257,7 @@ export interface IncidentDetailDto {
   query_records: QueryRecordDto[];
   blast_radius: BlastRadiusDto | null;
   plans: Array<Record<string, unknown>>;
+  actions?: Array<Record<string, unknown>>;
   approvals: Array<Record<string, unknown>>;
   verifications: Array<Record<string, unknown>>;
   trajectory: Array<Record<string, unknown>>;
@@ -316,6 +321,7 @@ export interface IncidentsQueryParams {
 }
 
 export interface RevisionsQueryParams {
+  run_id?: string;
   service?: string;
   source?: string;
   since?: string;
@@ -349,6 +355,7 @@ export interface PatchIncidentRequestDto {
   status?: "NEEDS_REVIEW" | "ATTRIBUTING" | "PLANNING";
   reason: string;
   actor: string;
+  version?: number;
 }
 
 export interface PlanActionInputDto {
@@ -422,4 +429,14 @@ export interface CloseIncidentResponseDto {
   incident_id: string;
   status: "RESOLVED";
   event_id: string;
+}
+
+export interface CorrectionInputDto {
+  actor: string;
+  failure_mechanism: string;
+  decision: "claim" | "abstain";
+  revision_id?: string;
+  evidence_ids: string[];
+  rationale: string;
+  evidence_path_valid?: boolean;
 }
