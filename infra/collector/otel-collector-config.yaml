@@ -1,0 +1,110 @@
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+  prometheus:
+    config:
+      scrape_configs:
+        - job_name: "kolapata-platform-self"
+          scrape_interval: 15s
+          static_configs:
+            - targets: ["api-1:8000", "api-2:8000"]
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 512
+    spike_limit_mib: 128
+
+  resource:
+    attributes:
+      - key: deployment.environment
+        value: kolapata-pay
+        action: upsert
+
+  transform/semconv:
+    error_mode: ignore
+    trace_statements:
+      - context: span
+        statements:
+          # Normalize legacy HTTP/Istio attributes to current OTel semantic conventions
+          - set(attributes["http.response.status_code"], attributes["http.status_code"]) where attributes["http.response.status_code"] == nil and attributes["http.status_code"] != nil
+          - set(attributes["url.path"], attributes["http.target"]) where attributes["url.path"] == nil and attributes["http.target"] != nil
+          - set(attributes["server.address"], attributes["net.peer.name"]) where attributes["server.address"] == nil and attributes["net.peer.name"] != nil
+    log_statements:
+      - context: log
+        statements:
+          - set(attributes["service.name"], resource.attributes["service.name"]) where attributes["service.name"] == nil and resource.attributes["service.name"] != nil
+          - set(attributes["http.response.status_code"], attributes["response_code"]) where attributes["http.response.status_code"] == nil and attributes["response_code"] != nil
+    metric_statements:
+      - context: datapoint
+        statements:
+          - set(attributes["http.response.status_code"], attributes["response_code"]) where attributes["http.response.status_code"] == nil and attributes["response_code"] != nil
+
+  tail_sampling:
+    decision_wait: 5s
+    num_traces: 50000
+    expected_new_traces_per_sec: 100
+    policies:
+      - name: retain-errors
+        type: status_code
+        status_code:
+          status_codes: [ERROR]
+      - name: retain-http-5xx-429
+        type: numeric_attribute
+        numeric_attribute:
+          key: http.response.status_code
+          min_value: 429
+          max_value: 599
+      - name: retain-slow-traces
+        type: latency
+        latency:
+          threshold_ms: 500
+      - name: baseline-probabilistic
+        type: probabilistic
+        probabilistic:
+          sampling_percentage: 10
+
+  batch:
+    send_batch_size: 1024
+    timeout: 2s
+
+exporters:
+  prometheus:
+    endpoint: 0.0.0.0:8889
+
+  prometheusremotewrite:
+    endpoint: http://metrics:9090/api/v1/write
+    resource_to_telemetry_conversion:
+      enabled: true
+
+  otlphttp/loki:
+    endpoint: http://logs:3100/otlp
+    tls:
+      insecure: true
+
+  otlp/tempo:
+    endpoint: traces:4317
+    tls:
+      insecure: true
+
+service:
+  telemetry:
+    logs:
+      level: info
+  pipelines:
+    metrics:
+      receivers: [otlp, prometheus]
+      processors: [memory_limiter, resource, transform/semconv, batch]
+      exporters: [prometheusremotewrite, prometheus]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, resource, transform/semconv, batch]
+      exporters: [otlphttp/loki]
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, resource, transform/semconv, tail_sampling, batch]
+      exporters: [otlp/tempo]

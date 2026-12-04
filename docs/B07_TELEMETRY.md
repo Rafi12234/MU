@@ -1,0 +1,5 @@
+# B07 — real telemetry infrastructure
+
+Adapted from reference dev commit d007dae97530b60ffc41e9258743848d2307d626. Collector contrib (OTLP, normalization, memory, batching and tail sampling), Prometheus remote write, Loki OTLP logs and Tempo traces. Ports are loopback-bound for the demo. No Neon database or Git credentials are required. Query adapters retain evidence/query links and explicit gaps, concurrency and budget controls; mock transports exercise errors. CI includes real OTLP metric/log/trace ingestion and retrieval via the three backends. The in-memory replay spool/watermark and query budgets are process-local until B02/B14 durable integration; delivery across ambiguous network timeouts is not proven exactly-once. Never send actual private customer logs in this demo. B12 self-monitoring and B14 live workflow wiring are separate.
+
+Run: `docker compose -f infra/compose/docker-compose.yml up -d collector metrics logs traces`, then `uv run python scripts/smoke_telemetry.py`.

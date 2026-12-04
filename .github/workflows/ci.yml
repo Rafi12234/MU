@@ -31,3 +31,17 @@ jobs:
       - run: pnpm --dir web lint
       - run: pnpm --dir web test
       - run: pnpm --dir web build
+  telemetry-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv python install 3.12
+      - run: uv sync --extra dev --frozen
+      - run: docker compose -f infra/compose/docker-compose.yml up -d collector metrics logs traces
+      - run: uv run python scripts/smoke_telemetry.py
+      - if: failure()
+        run: docker compose -f infra/compose/docker-compose.yml logs --tail=80
+      - if: always()
+        run: docker compose -f infra/compose/docker-compose.yml down -v

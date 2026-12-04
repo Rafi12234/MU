@@ -1,0 +1,16 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+storage:
+  tsdb:
+    out_of_order_time_window: 72h
+  exemplars:
+    max_exemplars: 100000
+
+scrape_configs:
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  # Collector metrics arrive through remote write only, avoiding duplicate ingestion.
