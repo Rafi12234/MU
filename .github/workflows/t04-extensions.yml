@@ -2,6 +2,7 @@ name: T04 extension regression
 on:
   push:
     paths:
+      - 'docs/RELEASE_CANDIDATE.md'
       - 'app/extension_flags.py'
       - 'app/api/routes/extensions.py'
       - 'extensions/**'
@@ -11,6 +12,7 @@ on:
       - '.github/workflows/t04-extensions.yml'
   pull_request:
     paths:
+      - 'docs/RELEASE_CANDIDATE.md'
       - 'app/extension_flags.py'
       - 'app/api/routes/extensions.py'
       - 'extensions/**'

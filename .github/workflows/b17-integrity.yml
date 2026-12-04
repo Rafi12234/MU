@@ -2,6 +2,7 @@ name: B17 integrity foundation
 on:
   push:
     paths:
+      - 'docs/RELEASE_CANDIDATE.md'
       - 'extensions/ledger/**'
       - 'scripts/b17_qbft_smoke.py'
       - 'app/adapters/storage/audit_batch_store.py'
@@ -12,6 +13,7 @@ on:
       - '.github/workflows/b17-integrity.yml'
   pull_request:
     paths:
+      - 'docs/RELEASE_CANDIDATE.md'
       - 'extensions/ledger/**'
       - 'scripts/b17_qbft_smoke.py'
       - 'app/adapters/storage/audit_batch_store.py'
