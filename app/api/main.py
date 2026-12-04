@@ -10,6 +10,7 @@ from app.api.auth import router as auth_router
 from app.api.dependencies import AppState
 from app.api.routes.commands import router as command_router
 from app.api.routes.health import router as health_router
+from app.api.routes.learning import router as learning_router
 from app.api.routes.read import router as read_router
 from app.api.routes.verification import router as verification_router
 from app.api.validation import install_error_handlers
@@ -37,6 +38,7 @@ def create_app(db: Database | None = None) -> FastAPI:
     app.include_router(read_router)
     app.include_router(command_router)
     app.include_router(verification_router)
+    app.include_router(learning_router)
     return app
 
 

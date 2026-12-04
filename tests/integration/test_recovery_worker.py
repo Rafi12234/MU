@@ -131,3 +131,33 @@ def test_approval_queue_effect_and_replay(monkeypatch: pytest.MonkeyPatch, tmp_p
                              json={**actor, "note": "fixture recovery verified"})
         assert closed.status_code == 200, closed.text
         assert closed.json()["status"] == "RESOLVED"
+
+        # R14: same-run evidence correction and durable review on the closed incident.
+        correction = {
+            **actor, "failure_mechanism": "replica-change", "decision": "claim",
+            "revision_id": rev, "evidence_ids": [obs],
+            "rationale": "Operator confirmed replica reduction", "evidence_path_valid": True,
+        }
+        refused = client.post(endpoint+"/corrections", headers=headers, json={
+            **correction, "revision_id": "VER-" + rev,
+        })
+        assert refused.status_code == 422, refused.text
+        saved = client.post(endpoint+"/corrections", headers=headers, json=correction)
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["advisory_only"] is True
+        correction_id = saved.json()["correction"]["id"]
+        metrics = client.get("/learning/calibration", headers=headers)
+        assert metrics.status_code == 200, metrics.text
+        assert metrics.json()["precision"]["numerator"] >= 1
+        assert metrics.json()["evidence_path_validity"]["rate"] == 1
+        review = client.get(endpoint+"/review", headers=headers)
+        assert review.status_code == 200, review.text
+        assert review.json()["incident"]["status"] == "RESOLVED"
+        assert review.json()["corrections"][0]["id"] == correction_id
+        # Reuse on a distinct incident with fresh identifiers only.
+        from app.adapters.reasoning.learning import LearningStore
+
+        memory = LearningStore(repo).relevant("payments-api", "replica-change", "INC-NEW")
+        assert any(item["id"] == correction_id for item in memory)
+        assert LearningStore(repo).relevant("payments-api", "replica-change", incident) == []
+        assert LearningStore(repo).relevant("payments-api", "other-mechanism", "INC-NEW") == []
