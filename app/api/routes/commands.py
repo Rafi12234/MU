@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select, update
 from sqlalchemy.engine import Connection
 
+from app.adapters.git_remediation.config import GitOpsConfig
 from app.adapters.storage.checkpoint_store import create_checkpoint_on
 from app.adapters.storage.outbox import Outbox
 from app.adapters.storage.progressive import partitioned_revisions, validate_partition_plan
@@ -137,9 +138,21 @@ def check_action(
                           "Approve this action and target revision", 409)
     if domain.args["current_value"] != revision["current_value"]:
         raise InvalidStateTransitionError("Target changed", "Replan before execution")
+    gitops = "gitops" in domain.args
+    if gitops:
+        try:
+            configured = GitOpsConfig.load()
+            if configured is None:
+                raise ValueError("GitOps disabled")
+            configured.check(revision, domain.target, domain.args)
+        except (ValueError, KeyError, TypeError) as exc:
+            raise InvalidInputError(
+                "GitOps scope unavailable", "Review approved demo target",
+            ) from exc
     result = SafetyChain().evaluate(SafetyContext(
         action=domain, incident=domain_incident(incident), target_revision=revision_from(revision),
-        controller_state=ControllerState(self_heal_enabled=revision["self_heal_enabled"]),
+        controller_state=ControllerState(self_heal_enabled=revision["self_heal_enabled"],
+                                         via_git_pr_saga=gitops),
         autonomy_level=AutonomyLevel(incident["autonomy_level"]), approval=approval,
         clock_now=datetime.now(UTC), plan_id=action["plan_id"],
         kill_switch_active=incident["kill_switch_active"] or global_state["kill_switch_active"],
@@ -228,6 +241,7 @@ def attribute(id: str, payload: AttributionInput, principal: CurrentPrincipal,
 class PlanInput(Command):
     actions: list[dict[str, Any]] = Field(min_length=1, max_length=7)
     progressive_revision_ids: list[str] = Field(default_factory=list, max_length=7)
+    execution_adapter: Literal["fixture", "github_demo"] = "fixture"
 
 
 @router.post("/incidents/{id}/plans")
@@ -245,6 +259,8 @@ def plan(id: str, payload: PlanInput, principal: CurrentPrincipal,
             raise InvalidInputError("Rollback lacks change evidence", "Escalate for human review")
         revision = repo.get_on(conn, "config_revisions", id=claim["change_event"])
         progressive = bool(payload.progressive_revision_ids)
+        if payload.execution_adapter == "github_demo" and progressive:
+            raise InvalidInputError("GitOps progressive not supported", "Use one scoped action")
         if progressive:
             if not load_b15_flags().checkpoints:
                 raise InvalidInputError("Progressive extension disabled", "Use ordinary recovery")
@@ -266,6 +282,16 @@ def plan(id: str, payload: PlanInput, principal: CurrentPrincipal,
                 "field": rev["field"], "current_value": rev["current_value"],
                 "previous_value": rev["previous_value"], "revision_id": rev["id"],
             }
+            if payload.execution_adapter == "github_demo":
+                try:
+                    configured = GitOpsConfig.load()
+                    if configured is None:
+                        raise ValueError("GitOps disabled")
+                    args.update(configured.bind(rev, target))
+                except (ValueError, KeyError, TypeError) as exc:
+                    raise InvalidInputError(
+                        "GitOps demo scope unavailable", "Configure exact isolated target",
+                    ) from exc
             if progressive:
                 args["progressive_route"] = rev["progressive_route"]
                 args["progressive_step"] = index
@@ -305,7 +331,7 @@ def plan(id: str, payload: PlanInput, principal: CurrentPrincipal,
             row = planning
         after = transition(conn, repo, row, "AWAITING_APPROVAL")
         event_on(conn, id, HistoryEventType.PLAN_PROPOSED, principal,
-                 "Scoped fixture rollback proposed; no execution", row, after)
+                 "Scoped rollback proposed; no execution", row, after)
         return {"plan_id": plan_id, "incident_id": id, "status": "PENDING",
                 "actions": saved, "safety_gate_results": [], "requires_approval": True}
 
@@ -394,8 +420,12 @@ def execute(id: str, payload: ExecuteInput, principal: CurrentPrincipal,
                 raise InvalidStateTransitionError("Progressive extension disabled", "Hold plan")
             validate_partition_plan(conn, repo, row, action)
         check_action(conn, repo, row, action)
+        if "gitops" in action["args"] and load_b15_flags().checkpoints:
+            raise InvalidInputError(
+                "GitOps checkpoint integration not available", "Disable fixture checkpoints",
+            )
         job_payload = {"incident_id": id, "action_id": action["id"]}
-        if load_b15_flags().checkpoints:
+        if load_b15_flags().checkpoints and "gitops" not in action["args"]:
             run = repo.get_on(conn, "fixture_runs", run_id=row["run_id"])
             if run["adapter_mode"] != "fixture":
                 raise InvalidInputError("Checkpoint mode is fixture only", "Use isolated replay")

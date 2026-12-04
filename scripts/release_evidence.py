@@ -16,6 +16,7 @@ REQUIRED = (
     "CI", "B15 offline foundation", "B16 offline learning",
     "B17 integrity foundation", "T04 extension regression",
     "B18 Telegram notifications", "R03 clean release candidate",
+    "Phase 40 GitOps and pinned scenarios",
 )
 
 

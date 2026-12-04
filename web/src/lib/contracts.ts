@@ -366,6 +366,7 @@ export interface PlanActionInputDto {
 export interface CreatePlanRequestDto {
   actions: PlanActionInputDto[];
   progressive_revision_ids?: string[];
+  execution_adapter?: "fixture" | "github_demo";
   actor: string;
 }
 

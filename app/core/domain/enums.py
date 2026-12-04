@@ -120,6 +120,7 @@ class HistoryEventType(StrEnum):
     NOTIFICATION_SENT = "notification_sent"
     NOTIFICATION_FAILED = "notification_failed"
     NOTIFICATION_BLOCKED = "notification_blocked"
+    GITOPS_STEP_RECORDED = "gitops_step_recorded"
 
 
 class ErrorCode(StrEnum):

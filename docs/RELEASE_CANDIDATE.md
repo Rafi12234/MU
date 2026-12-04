@@ -82,3 +82,7 @@ The earlier H04/B18 cut was the previous candidate's scope, superseded by the de
 ## Updated release verification
 
 B18 exact-head push and PR checks all passed: [PR #9](https://github.com/Rafi12234/MU/pull/9), [B18 #2](https://github.com/Rafi12234/MU/actions/runs/47443097420), [full PR CI](https://github.com/Rafi12234/MU/actions/runs/47443252694). The final clean-image check additionally verifies that the disabled Telegram endpoint refuses a platform operator and that viewers cannot send. The local `scripts/smoke_telegram_app.py --send-test` explicitly queues one synthetic message and records the actual notification status without secrets. The reported checkout SHA is not deployed-image attestation. H05 CI evidence collector reads the seven required push workflows at exact current main, refuses stale/missing/red runs, and cannot freeze or approve. See [freeze checklist](RELEASE_FREEZE.md).
+
+## Phase 40 follow-up
+
+See [Phase 40](implementation/PHASE40.md). Default-off connected GitOps and additional pinned scenario evidence are under regression; full acceptance and live remote verification remain open.

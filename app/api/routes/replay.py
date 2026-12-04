@@ -31,6 +31,7 @@ from app.core.domain.errors import InvalidStateTransitionError
 from app.core.domain.models import ExclusionRule, ServiceNode, SLOConfig
 from app.core.policies.burn_ladder import DEFAULT_BURN_TIERS
 from app.core.ports.reasoning import ReasoningPort
+from app.core.stages.advanced_evidence import diagnostics
 from app.core.stages.correlate_blast import compute_blast_radius
 from app.core.stages.observe import evaluate_from_requests
 
@@ -136,6 +137,8 @@ async def replay(payload: ReplayInput, principal: CurrentPrincipal, app: State) 
     repo = await asyncio.to_thread(app.repositories)
     created = await asyncio.to_thread(persist, repo, payload.scenario, bundle, raw)
     incidents = await asyncio.to_thread(detect, repo, bundle, principal)
+    metric_evidence = (await asyncio.to_thread(diagnostics, bundle.metrics, bundle.window_end)
+                       if not bundle.requests else None)
     # Remote replay is explicitly opt-in and never repeated after uncertain dispatch.
     remote: dict[str, Any] | None = None
     if payload.telemetry == "live" and created and any(
@@ -149,10 +152,10 @@ async def replay(payload: ReplayInput, principal: CurrentPrincipal, app: State) 
         remote = encoded(asdict(result))
         remote["limitation"] = "Fixture metrics exported; raw logs/traces retained locally"
     return {"run_id": bundle.run_id, "created": created, "incident_ids": incidents,
-            "telemetry_replay": remote, "mode": "fixture",
+            "telemetry_replay": remote, "mode": "fixture", "metric_evidence": metric_evidence,
             "unknown_ids": bundle.unknown_identifiers,
             "evaluation_gap": (None if bundle.requests else
-                               "No request-level observations; metric-only evaluation pending"),
+                               "Eligible edge SLI unproven; see observed metric diagnostics"),
             "observation_counts": {"requests": len(bundle.requests),
                                    "metric_samples": sum(len(m.samples) for m in bundle.metrics),
                                    "logs": len(bundle.logs), "spans": len(bundle.traces),
