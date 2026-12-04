@@ -21,3 +21,7 @@ Foundation workflow #3 and full CI #85 passed at 508f6e4. The internal PostgreSQ
 ## Scoped checkpoint execution follow-up
 
 CI #88 and B15 #6 passed for the report persistence baseline. This follow-up adds strict default-off YAML flags, encrypted before-image and pending step in the same approved enqueue transaction, worker scope/digest/key/expiry checks before new fixture effect, receipt reconciliation after a crash, and a verified/held step from later stored observations. The original integration test is parametrized with flags off and on. Actual CI results for this follow-up remain pending. This is still a single scoped rollback, not partitioned rollout or compensation. No real infrastructure revision or successful Q-011 is claimed. G5 remains open.
+
+## Q-011 advisory candidate adapter
+
+A single bounded provider call uses only typed server-supplied scope/evidence/knob constraints, strict output and DLP, budget and simulation checks. Missing supported command adapter or independent evidence escalates before egress; ordinary recovery bypasses synthesis. PASS requests exact human approval, not execution; RISK/INCONCLUSIVE stop. The current core cannot construct a valid non-change attribution or execute a numeric non-rollback command; this adapter is not wired to active incident composition. Fake-transport tests only, no hosted Gemini claim.
