@@ -1,16 +1,38 @@
-"""S00 liveness endpoint; persistence and readiness belong to B02/B06."""
-
-import os
+"""FastAPI composition for authenticated reads and configuration commands."""
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
-app = FastAPI(title="CHA-BAGAN OPS AI", version="0.1.0")
+from app.adapters.storage.postgres import Database
+from app.api.auth import router as auth_router
+from app.api.dependencies import AppState
+from app.api.routes.health import router as health_router
+from app.api.routes.read import router as read_router
+from app.api.validation import install_error_handlers
 
 
-@app.get("/health/live")
-def liveness() -> dict[str, str]:
-    """Report process liveness, not dependency or database readiness."""
-    return {
-        "status": "alive",
-        "instance_id": os.getenv("API_INSTANCE_ID", "api-local"),
-    }
+def create_app(db: Database | None = None) -> FastAPI:
+    services = AppState(db)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        yield
+        services.close()
+
+    app = FastAPI(title="CHA-BAGAN OPS AI", version="0.1.0", lifespan=lifespan)
+    app.state.services = services
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["http://localhost:5170", "http://127.0.0.1:5170"],
+        allow_methods=["GET", "POST", "PUT", "PATCH"], allow_headers=["Authorization", "Content-Type"],
+    )
+    install_error_handlers(app)
+    app.include_router(health_router)
+    app.include_router(auth_router)
+    app.include_router(read_router)
+    return app
+
+
+app = create_app()

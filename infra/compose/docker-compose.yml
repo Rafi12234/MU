@@ -1,5 +1,5 @@
 name: cha-bagan-ops-ai
-# S00 only. Neon is external; no local database is started or migrated.
+# Neon is external; no local database is started or migrated.
 services:
   api-1:
     build:
@@ -7,12 +7,26 @@ services:
       dockerfile: infra/compose/Dockerfile.api
     environment:
       API_INSTANCE_ID: api-1
+      POSTGRES_URL: ${POSTGRES_URL:-}
+      AUTH_SIGNING_SECRET: ${AUTH_SIGNING_SECRET:-}
+      AUTH_DEMO_ENABLED: ${AUTH_DEMO_ENABLED:-false}
+      REQUIRE_WORKER: ${REQUIRE_WORKER:-false}
+      PROMETHEUS_URL: http://metrics:9090
+      LOKI_URL: http://logs:3100
+      TEMPO_URL: http://traces:3200
   api-2:
     build:
       context: ../..
       dockerfile: infra/compose/Dockerfile.api
     environment:
       API_INSTANCE_ID: api-2
+      POSTGRES_URL: ${POSTGRES_URL:-}
+      AUTH_SIGNING_SECRET: ${AUTH_SIGNING_SECRET:-}
+      AUTH_DEMO_ENABLED: ${AUTH_DEMO_ENABLED:-false}
+      REQUIRE_WORKER: ${REQUIRE_WORKER:-false}
+      PROMETHEUS_URL: http://metrics:9090
+      LOKI_URL: http://logs:3100
+      TEMPO_URL: http://traces:3200
   lb:
     image: haproxy:3.0-alpine
     volumes:
