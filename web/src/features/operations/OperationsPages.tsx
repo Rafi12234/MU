@@ -10,7 +10,7 @@ import { Select } from "@/components/ui/primitives";
 import { StateBoundary, ErrorView } from "@/components/StateViews";
 
 type Row = Record<string, unknown>;
-const inputClass = "block w-full rounded-md border border-input bg-background p-2 text-sm";
+const inputClass = "input-glow block w-full rounded-xl border border-input bg-background/80 p-2 text-sm";
 function object(value:unknown):Row {
   return value && typeof value==="object" && !Array.isArray(value) ? value as Row : {};
 }
@@ -34,7 +34,7 @@ export function AgentControl(){
   },onSuccess:()=>{setReason("");setMessage("Control updated by server.");void qc.invalidateQueries({queryKey:["agent-control"]});void qc.invalidateQueries({queryKey:["global-control-history"]});void qc.invalidateQueries({queryKey:["incident"]});},onError:()=>{void qc.invalidateQueries({queryKey:["agent-control"]});}});
   if(!signedIn(token))return <Unavailable/>;
   const disabled=change.isPending||!permissions.includes("agent:control")||!reason.trim()||control.isError||!control.data;
-  return <div className="space-y-4"><h1 className="text-2xl font-semibold">Agent Control</h1>
+  return <div className="space-y-4"><h1 className="text-2xl font-bold tracking-tight gradient-text">Agent Control</h1>
     <StateBoundary loading={control.isLoading} empty={!control.data} error={errorInfo(control.error)}>
     <Card><CardHeader><CardTitle>Global execution policy</CardTitle></CardHeader><CardContent className="space-y-3">
     <p>Default autonomy: <b>{str(control.data?.default_autonomy_level)}</b> · Kill switch: <b>{control.data?.kill_switch_active===true?"ACTIVE — observe only":control.data?.kill_switch_active===false?"Off":"Unknown"}</b></p>
@@ -50,12 +50,12 @@ export function AgentControl(){
   </div>;
 }
 
-export function PlatformHealth(){
+export function PlatformHealth({embedded=false}:{embedded?:boolean} = {}){
   const {token}=useAuth();
   const health=useQuery({queryKey:["platform-health",token],queryFn:apiClient.getPlatformHealth,enabled:signedIn(token),refetchInterval:10000});
   if(!signedIn(token))return <Unavailable/>;
   const h=health.data;
-  return <div className="space-y-4"><h1 className="text-2xl font-semibold">Platform Health</h1><StateBoundary loading={health.isLoading} empty={!h} error={errorInfo(health.error)}>
+  return <div className="space-y-4">{!embedded&&<h1 className="text-2xl font-bold tracking-tight gradient-text">Platform Health</h1>}<StateBoundary loading={health.isLoading} empty={!h} error={errorInfo(health.error)}>
     <Card><CardHeader><CardTitle>Independent health signals</CardTitle></CardHeader><CardContent className="space-y-3">
     <div className="grid grid-cols-2 gap-3">{[["Database",h?.database===true?"Reachable":"Unknown"],["Worker heartbeat",h?.worker_alive===1?"Fresh":h?.worker_alive===0?"Stale or absent":"Unknown"],["Queue depth",str(h?.queue_depth)],["Oldest queued (seconds)",str(h?.queue_age)],["Self-heal conflict proxy",str(h?.self_heal_conflicts)],["Prometheus rules",h?.prometheus_reachable===true?"Reachable":"Unknown / unavailable"]].map(([label,value])=><div key={label} className="rounded border border-border p-3"><p className="text-xs text-muted-foreground">{label}</p><b>{value}</b></div>)}</div>
     <p className="text-sm">Worker required for readiness: {str(h?.worker_required)}. Observed at {str(h?.observed_at)}.</p>
@@ -79,7 +79,7 @@ export function LearningAudit(){
   if(!signedIn(token))return <Unavailable/>;
   const sections=object(report.data?.sections);
   const reportName=id.replace(/[^A-Za-z0-9_-]/g,"_");
-  return <div className="space-y-4"><h1 className="text-2xl font-semibold print:hidden">Learning &amp; Audit</h1>
+  return <div className="space-y-4"><h1 className="text-2xl font-bold tracking-tight gradient-text print:hidden">Learning &amp; Audit</h1>
     <Card className="print:hidden"><CardHeader><CardTitle>Human-adjudicated calibration</CardTitle></CardHeader><CardContent><p className="text-sm text-muted-foreground">Recorded operator feedback, not benchmark accuracy or federated training. Empty denominators mean unknown.</p><StateBoundary loading={metrics.isLoading} empty={!metrics.data} error={errorInfo(metrics.error)}><Json value={metrics.data}/></StateBoundary></CardContent></Card>
     <Card className="print:hidden"><CardHeader><CardTitle>Incident audit export</CardTitle></CardHeader><CardContent className="space-y-2">
       <label>Incident<Select className="block w-full" value={id} onChange={e=>setId(e.target.value)}><option value="">Select incident</option>{incidents.data?.map(i=><option key={i.id} value={i.id}>{i.id} — {i.service} — {i.status}</option>)}</Select></label>

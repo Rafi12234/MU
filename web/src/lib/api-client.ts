@@ -29,9 +29,11 @@ import type {
   SubmitVerificationResponseDto,
 } from "./contracts";
 import {
+  MOCK_EVIDENCE,
   MOCK_HISTORY,
   MOCK_INCIDENTS,
   MOCK_OBSERVATIONS,
+  MOCK_REVISIONS,
   MOCK_SERVICES,
   MOCK_SLOS,
   mockIncidentDetail,
@@ -176,7 +178,7 @@ export const apiClient = {
     });
   },
   async getEvidence(id: string): Promise<Array<Record<string, unknown>>> {
-    if (USE_MOCKS) return [];
+    if (USE_MOCKS) return id === "INC-001" ? MOCK_EVIDENCE : [];
     return requestJson(`/incidents/${encodeURIComponent(id)}/evidence`);
   },
 
@@ -272,8 +274,42 @@ export const apiClient = {
     return requestJson("/incidents/"+encodeURIComponent(id)+"/audit-report");
   },
   async getAgentControl(): Promise<Record<string, unknown>> {
-    if (USE_MOCKS) return {default_autonomy_level: "L1", kill_switch_active: false};
+    if (USE_MOCKS) {
+      return {
+        singleton_id: 1,
+        version: 1,
+        default_autonomy_level: "L1",
+        kill_switch_active: false,
+        changed_by: "sre-demo",
+        reason: "Demo baseline — advisory reasoning only",
+        updated_at: "2026-12-02T20:00:00Z",
+      };
+    }
     return requestJson("/agent/control");
+  },
+
+  async getHealthLive(): Promise<{ status: string; instance_id: string }> {
+    if (USE_MOCKS) return { status: "alive", instance_id: "demo-local" };
+    return requestJson("/health/live");
+  },
+
+  async getHealthReady(): Promise<{
+    status: string;
+    instance_id: string;
+    postgres: boolean;
+    worker: boolean;
+    worker_required: boolean;
+  }> {
+    if (USE_MOCKS) {
+      return {
+        status: "ready",
+        instance_id: "demo-local",
+        postgres: true,
+        worker: true,
+        worker_required: false,
+      };
+    }
+    return requestJson("/health/ready");
   },
 
   async createPlan(
@@ -325,7 +361,7 @@ export const apiClient = {
   ): Promise<{ revisions: Array<Record<string, unknown>>; sources_searched: string[] }> {
     if (USE_MOCKS) {
       return {
-        revisions: [],
+        revisions: params?.source ? MOCK_REVISIONS.filter(r=>r.source_type===params.source) : MOCK_REVISIONS,
         sources_searched: ["git", "gitops", "k8s_audit", "feature_flag"],
       };
     }

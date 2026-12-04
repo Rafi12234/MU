@@ -9,7 +9,7 @@ function initialTheme(): Theme {
     const stored = localStorage.getItem(KEY);
     if (stored === "light" || stored === "dark") return stored;
   } catch { /* Storage unavailable; retain a functional default. */ }
-  return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  return "dark";
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
