@@ -8,3 +8,7 @@ Scope: exactly E01 Digital Twin (including default-off Q-011 bounded AI paramete
 Source provenance: user-supplied 45-page CHA-BAGAN_OPS_AI_Clean.pdf and revision 2 five-innovation Master Plan and updated DB schema, consolidated with the user's Gemini selection. The official problem statement and rulebook remain authoritative; no claim of organizer approval. This repository initially contained only README.md; implementation status is unverified here.
 
 **Revision 4:** Q-011 is incorporated from the supplied task board, under B15/E01 only. When an evidence-supported non-Git failure has no applicable predefined action, Gemini may propose bounded numeric values only for modeled and allowlisted knobs. Twin PASS requires exact human approval even L3; RISK/INCONCLUSIVE escalates to a developer. The schema stays revision 3 (no Q-011 DDL change), all 39 chunks and five innovations are retained. Source progress is a reference, not verified implementation in this repository.
+
+## Implemented core architecture (R01)
+
+See [actual C4 context/container diagrams and five ADRs](implementation/R01.md), [acceptance matrix scope](implementation/T02.md), and [chaos test scope](implementation/T03.md). These documents distinguish the current deployment from future design and outstanding acceptance gaps.
