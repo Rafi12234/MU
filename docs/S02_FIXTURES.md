@@ -1,0 +1,3 @@
+# S02 — verified fixtures and loader
+
+Adapted from reference commit d007dae97530b60ffc41e9258743848d2307d626. Uses pinned official source from rohan9932/pset_final; downloads to gitignored fixtures/official via make fixtures. Runtime fixture adapters return evidence and query records; UTC, run-scoped observation IDs and unknown-service preservation. Tests use official corrected A/D and advanced I plus synthetic importer integrity/unknown service tests. Fixture bytes are fetched in CI rather than committed to Git. No persistence, live telemetry or Gemini calls. Remaining advanced parser/identity edge cases should be exercised in T02; no scenario acceptance is claimed from S02 alone.

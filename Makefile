@@ -24,3 +24,7 @@ neon-check:
 
 web-check:
 	cd web && pnpm lint && pnpm test && pnpm build
+
+.PHONY: fixtures
+fixtures:
+	uv run python scripts/fetch_fixtures.py

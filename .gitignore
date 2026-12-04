@@ -31,3 +31,6 @@ web/dist/
 .DS_Store
 *.swp
 *.swo
+
+# Verified official fixture downloads (regenerate using make fixtures)
+fixtures/official/
