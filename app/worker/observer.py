@@ -25,9 +25,11 @@ def snapshot(db: Database) -> dict[str, int]:
             SELECT
               EXISTS(SELECT 1 FROM worker_heartbeats
                      WHERE last_seen_at>now()-interval '30 seconds')::int AS worker_alive,
-              (SELECT count(*) FROM outbox_jobs WHERE state IN ('PENDING','LEASED')) AS queue_depth,
+              (SELECT count(*) FROM outbox_jobs WHERE state IN ('PENDING','LEASED')
+                 AND job_type <> 'send_notification') AS queue_depth,
               (SELECT coalesce(greatest(0,extract(epoch from now()-min(available_at)))::int,0)
-                 FROM outbox_jobs WHERE state IN ('PENDING','LEASED')) AS queue_age,
+                 FROM outbox_jobs WHERE state IN ('PENDING','LEASED')
+                 AND job_type <> 'send_notification') AS queue_age,
               (SELECT count(*) FROM remediation_actions a
                  JOIN incidents i ON i.id=a.incident_id
                  JOIN config_revisions r ON r.id=a.args->>'revision_id'

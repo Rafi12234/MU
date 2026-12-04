@@ -19,4 +19,4 @@ See [technical documentation](TECHNICAL_DOCUMENTATION.md) and [security self-ass
 
 ## Final wave (R03/H05)
 
-[Release candidate and CI evidence](RELEASE_CANDIDATE.md), [clean-machine and demo runbook](DEMO_RUNBOOK.md), [human approval and freeze checklist](RELEASE_FREEZE.md). Telegram is explicitly excluded from selected scope; final human approval remains pending.
+[Release candidate and CI evidence](RELEASE_CANDIDATE.md), [clean-machine and demo runbook](DEMO_RUNBOOK.md), [human approval and freeze checklist](RELEASE_FREEZE.md). Telegram was initially excluded; the owner reopened notification scope. See [B18](implementation/B18_WIP.md). Final human approval remains pending.

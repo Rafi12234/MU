@@ -90,7 +90,8 @@ class Worker:
                 ))
                 after = transition(conn, self.repo, incident, "VERIFYING")
                 event_on(conn, incident["id"], HistoryEventType.ACTION_EXECUTED, principal,
-                         "Simulated effect recorded; actual recovery unverified", incident, after)
+                         "Simulated effect recorded; actual recovery unverified", incident,
+                         {**after, "notification_action_id": action["id"]})
                 state, error = "DONE", None
             except (DomainError, ValueError):
                 if checkpoint is not None:
@@ -109,7 +110,8 @@ class Worker:
                 event_on(conn, incident["id"], HistoryEventType.ACTION_EXECUTED if known_effect
                          else HistoryEventType.ACTION_REFUSED, principal,
                          "Recorded effect requires human reconciliation" if known_effect
-                         else "Worker refused unsupported or unsafe effect", incident, after)
+                         else "Worker refused unsupported or unsafe effect", incident,
+                         {**after, "notification_action_id": action["id"]})
                 state, error = "FAILED", "safety_refusal"
             conn.execute(text("""
                 UPDATE outbox_jobs SET state=:state, lease_owner=NULL, lease_expires_at=NULL,

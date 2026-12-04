@@ -11,9 +11,10 @@ from sqlalchemy import select, text
 
 from app.adapters.storage.privacy_sanitizer import Denied, sanitize_for_purpose
 from app.api.auth import CurrentPrincipal
-from app.api.routes.read import State, encoded
-from app.core.domain.enums import Role
-from app.core.domain.errors import ForbiddenError
+from app.api.routes.read import State, encoded, event_on
+from app.core.domain.enums import HistoryEventType, Role
+from app.core.domain.errors import ForbiddenError, InvalidInputError
+from app.extension_flags import telegram_enabled
 from app.worker.observer import ALERTS, rules_states, snapshot
 
 router = APIRouter()
@@ -142,8 +143,31 @@ def notifications(principal: CurrentPrincipal, app: State) -> list[dict[str, Any
     principal.require("read")
     with app.database().engine.connect() as conn:
         return [dict(row) for row in conn.execute(text("""
-            SELECT n.id,n.event_id,n.kind,n.state,n.channel,n.created_at,e.entity_id
+            SELECT n.id,n.event_id,n.kind,n.state,n.channel,n.created_at,e.entity_id,
+                   n.attempts,n.recipient_alias,n.last_error
             FROM notifications n LEFT JOIN domain_events e ON e.id=n.event_id
-            WHERE n.channel='inapp' AND n.recipient_alias=:actor
+            WHERE (n.channel='inapp' AND n.recipient_alias=:actor)
+               OR (n.channel='telegram' AND :operator)
             ORDER BY n.created_at DESC,n.id DESC LIMIT 200
-        """), {"actor": principal.actor_id}).mappings()]
+        """), {"actor": principal.actor_id,
+                   "operator": principal.role in {Role.PLATFORM_ENGINEER, Role.SECURITY_REVIEWER}}
+        ).mappings()]
+
+
+@router.post("/notifications/test")
+def test_notification(principal: CurrentPrincipal, app: State) -> dict[str, Any]:
+    principal.require("agent:control")
+    if not telegram_enabled():
+        raise InvalidInputError("Telegram disabled", "Enable in isolated demo configuration")
+    with app.database().transaction() as conn:
+        conn.execute(text("SELECT pg_advisory_xact_lock(6181802)"))
+        recent: bool = conn.execute(text("""
+            SELECT EXISTS(SELECT 1 FROM domain_events WHERE entity_id='TELEGRAM-TEST'
+                AND event_type='telegram_test_requested'
+                AND timestamp>now()-interval '30 seconds')
+        """)).scalar_one()
+        if recent:
+            raise InvalidInputError("Recent test already queued", "Check notification status")
+        event_id = event_on(conn, "TELEGRAM-TEST", HistoryEventType.TELEGRAM_TEST_REQUESTED,
+                            principal, "Explicit operator notification test", {}, {})
+        return {"event_id": event_id, "status": "recorded; inspect inbox for delivery"}

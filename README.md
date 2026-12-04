@@ -109,5 +109,5 @@ dependencies can be installed for testing with
 
 No production credentials, public demo authentication, automatic external
 infrastructure mutation, approved active learning model or live blockchain
-integration is claimed. Q-011, the five extensions and Telegram remain off.
+integration is claimed. Q-011 and the five extensions remain off. Telegram is an optional notify-only adapter, default-off; see [B18 setup](docs/implementation/B18_WIP.md).
 Missing evidence is not recovery. CI success is not full R1–R17/A–R acceptance.

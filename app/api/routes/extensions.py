@@ -14,9 +14,10 @@ from app.adapters.storage.twin_snapshot import load_snapshot
 from app.adapters.storage.twin_store import record_rollback_simulation
 from app.api.auth import CurrentPrincipal
 from app.api.routes.commands import Command, locked, require_actor
-from app.api.routes.read import State
+from app.api.routes.read import State, event_on
+from app.core.domain.enums import HistoryEventType
 from app.core.domain.errors import InvalidInputError
-from app.extension_flags import load_b15_flags, offline_feature_flags
+from app.extension_flags import load_b15_flags, offline_feature_flags, telegram_enabled
 
 router = APIRouter()
 METRICS = (
@@ -90,7 +91,7 @@ def extension_evidence(id: str, principal: CurrentPrincipal, app: State) -> dict
         "checkpoint_steps": [dict(row) for row in steps[:100]],
         "progressive_candidates": partitions,
         "offline_status": {
-            "configured": offline_feature_flags(),
+            "configured": {**offline_feature_flags(), "telegram": telegram_enabled()},
             "active_learning_model": False, "automatic_anchor_worker": False,
             "model_records": [
                 dict(row) for row in models[:100]
@@ -145,5 +146,13 @@ def simulate_plan(id: str, payload: SimulateInput, principal: CurrentPrincipal,
             raise InvalidInputError(
                 "Simulation unavailable", "Unsupported or insufficient fixture snapshot",
             ) from exc
+        existing: str | None = conn.execute(text("""
+            SELECT id FROM domain_events WHERE entity_id=:id
+            AND event_type='twin_report_recorded' AND after_value->>'report_id'=:report
+            LIMIT 1
+        """), {"id": id, "report": saved["id"]}).scalar_one_or_none()
+        if existing is None:
+            event_on(conn, id, HistoryEventType.TWIN_REPORT_RECORDED, principal,
+                     "Recorded advisory simulation", {}, {"report_id": saved["id"]})
         return {"id": saved["id"], "snapshot_id": saved["snapshot_id"],
                 "risk_result": saved["risk_result"], "advisory_only": True}

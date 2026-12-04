@@ -8,6 +8,7 @@ services:
       args:
         B15_INSTALL_EXTENSIONS: ${B15_INSTALL_EXTENSIONS:-false}
     environment:
+      TELEGRAM_ENABLED: ${TELEGRAM_ENABLED:-false}
       API_INSTANCE_ID: api-1
       POSTGRES_URL: ${POSTGRES_URL:-}
       APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:-}
@@ -32,6 +33,7 @@ services:
       args:
         B15_INSTALL_EXTENSIONS: ${B15_INSTALL_EXTENSIONS:-false}
     environment:
+      TELEGRAM_ENABLED: ${TELEGRAM_ENABLED:-false}
       API_INSTANCE_ID: api-2
       POSTGRES_URL: ${POSTGRES_URL:-}
       APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:-}
@@ -112,8 +114,26 @@ services:
       APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:-}
       APP_ENCRYPTION_KEY_ID: ${APP_ENCRYPTION_KEY_ID:-}
       SIMULATED_CLUSTER_PATH: ${SIMULATED_CLUSTER_PATH:-}
+      TELEGRAM_ENABLED: ${TELEGRAM_ENABLED:-false}
     volumes:
       - workerstate:/srv/state
+  telegram-notifier:
+    profiles: [telegram]
+    build:
+      context: ../..
+      dockerfile: infra/compose/Dockerfile.api
+    command: ["/srv/app/.venv/bin/python", "-m", "app.worker.telegram"]
+    environment:
+      POSTGRES_URL: ${POSTGRES_URL:-}
+      TELEGRAM_ENABLED: ${TELEGRAM_ENABLED:-false}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      TELEGRAM_CHAT_ID_PLATFORM: ${TELEGRAM_CHAT_ID_PLATFORM:-}
+      TELEGRAM_CHAT_ID_PAYMENTS: ${TELEGRAM_CHAT_ID_PAYMENTS:-}
+      TELEGRAM_CHAT_ID_LEDGER: ${TELEGRAM_CHAT_ID_LEDGER:-}
+      TELEGRAM_CHAT_ID_RISK: ${TELEGRAM_CHAT_ID_RISK:-}
+      TELEGRAM_CHAT_ID_SETTLEMENT: ${TELEGRAM_CHAT_ID_SETTLEMENT:-}
+    restart: unless-stopped
   observer:
     build:
       context: ../..
@@ -124,6 +144,7 @@ services:
     environment:
       POSTGRES_URL: ${POSTGRES_URL:-}
       PROMETHEUS_URL: http://metrics:9090
+      TELEGRAM_ENABLED: ${TELEGRAM_ENABLED:-false}
   grafana:
     image: grafana/grafana:12.1.1
     environment:

@@ -235,8 +235,9 @@ def verify(id: str, payload: VerificationInput, principal: CurrentPrincipal,
                 if len(previous_scope) == 1:
                     prior_evidence.append(previous_scope[0]["id"])
                 evidence = list(dict.fromkeys(evidence + prior_evidence))
+        verification_id = new_id("VER")
         repo.insert_on(conn, "verifications", {
-            "id": new_id("VER"), "incident_id": id, "action_id": action["id"],
+            "id": verification_id, "incident_id": id, "action_id": action["id"],
             "cause_removed": cause, "symptom_resolved": result.symptom_resolved,
             "hold_seconds": 120, "coverage_pct": coverage * 100,
             "before_sli": before, "after_sli": after, "verified_by": principal.actor_id,
@@ -258,6 +259,8 @@ def verify(id: str, payload: VerificationInput, principal: CurrentPrincipal,
                                 "verified": verified, "cause_removed": cause,
                                 "symptom_resolved": result.symptom_resolved,
                                 "verification_run_id": after_run["run_id"],
+                                "notification_action_id": action["id"],
+                                "notification_verification_id": verification_id,
                             })
         if route is not None and verified and following is not None:
             global_stop: bool = conn.execute(text("""

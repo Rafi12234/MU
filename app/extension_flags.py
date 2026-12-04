@@ -58,3 +58,10 @@ def offline_feature_flags() -> dict[str, bool]:
     except (OSError, yaml.YAMLError):
         pass
     return values
+
+
+def telegram_enabled() -> bool:
+    """Explicit deployment override; repository defaults remain off."""
+    override = os.getenv("TELEGRAM_ENABLED")
+    return (override == "true" if override is not None
+            else offline_feature_flags()["telegram"])
