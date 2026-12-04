@@ -1,7 +1,10 @@
 """Isolated PostgreSQL and file-backed fixture simulator integration."""
 from __future__ import annotations
 
+import json
 import os
+import subprocess
+import sys
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -91,8 +94,38 @@ def test_approval_queue_effect_and_replay(monkeypatch: pytest.MonkeyPatch, tmp_p
         assert approval.status_code == 200, approval.text
         queued = client.post(endpoint+"/actions", headers=headers, json=execute)
         assert queued.status_code == 200, queued.text
-        assert Worker(db, sim, "test-worker").run_once()
+        # Kill a real child process after the durable fixture effect but before DB commit.
+        child = subprocess.run(
+            [sys.executable, "-c", """
+import os
+from pathlib import Path
+from app.adapters.git_remediation.simulated import SimulatedCluster
+from app.adapters.storage.postgres import Database
+from app.worker.runner import Worker
+
+class CrashAfterEffect(SimulatedCluster):
+    def execute(self, action):
+        super().execute(action)
+        os._exit(86)
+
+Worker(Database.from_env(), CrashAfterEffect(Path(os.environ["SIMULATED_CLUSTER_PATH"])),
+       "crash-worker").run_once()
+raise SystemExit(87)
+"""],
+            env={**os.environ, "POSTGRES_URL": url,
+                 "SIMULATED_CLUSTER_PATH": str(sim.path)},
+            timeout=30, check=False,
+        )
+        assert child.returncode == 86
+        durable = json.loads(sim.path.read_text(encoding="utf-8"))
+        assert len(durable["operations"]) == 1
+        with db.engine.connect() as conn:
+            assert repo.get_on(conn, "remediation_actions", id=a["id"])["execution_state"] == (
+                "QUEUED"
+            )
+        assert Worker(db, sim, "test-worker-restarted").run_once()
         assert not Worker(db, sim, "test-worker-restarted").run_once()
+        assert json.loads(sim.path.read_text(encoding="utf-8")) == durable
         replay = client.post(endpoint+"/actions", headers=headers, json=execute)
         assert replay.status_code == 200, replay.text
         assert replay.json()["replayed"] is True
