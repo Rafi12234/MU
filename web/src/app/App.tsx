@@ -1,6 +1,7 @@
 import { Route, Routes } from "react-router-dom";
 import { OperationsOverview, ServiceMap } from "@/features/overview/OperationsOverview";
 import { IncidentsPage } from "@/features/incidents/IncidentsPage";
+import { RecoveryPage } from "@/features/recovery/RecoveryPage";
 import { AppShell } from "./AppShell";
 import { PlaceholderPage } from "@/features/overview/PlaceholderPage";
 
@@ -12,15 +13,8 @@ export function App() {
         <Route path="/topology" element={<ServiceMap />} />
         <Route path="/incidents" element={<IncidentsPage />} />
         <Route path="/incidents/:id" element={<IncidentsPage />} />
-        <Route
-          path="/plans"
-          element={
-            <PlaceholderPage
-              title="Plans & Approvals"
-              description="Ordered recovery ladder, safety gates, Git Saga, and idempotent actions."
-            />
-          }
-        />
+        <Route path="/plans" element={<RecoveryPage />} />
+        <Route path="/plans/:id" element={<RecoveryPage />} />
         <Route
           path="/agent"
           element={
@@ -30,15 +24,8 @@ export function App() {
             />
           }
         />
-        <Route
-          path="/verification"
-          element={
-            <PlaceholderPage
-              title="Verification & Closure"
-              description="Independent cause_removed vs symptom_resolved verification and closure."
-            />
-          }
-        />
+        <Route path="/verification" element={<RecoveryPage verification />} />
+        <Route path="/verification/:id" element={<RecoveryPage verification />} />
         <Route
           path="/scenario-lab"
           element={

@@ -359,14 +359,8 @@ export interface PatchIncidentRequestDto {
 }
 
 export interface PlanActionInputDto {
-  ladder_level: number;
   action: string;
   target: string;
-  args: Record<string, unknown>;
-  idempotency_class: string;
-  reversibility: string;
-  blast_radius: string;
-  precondition_version?: string;
 }
 
 export interface CreatePlanRequestDto {
@@ -378,17 +372,16 @@ export interface CreatePlanResponseDto {
   plan_id: string;
   incident_id: string;
   status: string;
-  actions: PlanActionInputDto[];
+  actions: Array<Record<string, unknown>>;
   safety_gate_results: Array<Record<string, unknown>>;
   requires_approval: boolean;
 }
 
 export interface SubmitApprovalRequestDto {
   plan_id: string;
-  action_id?: string;
-  decision: "approved" | "edited" | "rejected" | "escalated";
+  action_id: string;
+  decision: "approved" | "rejected" | "escalated";
   args_digest: string;
-  edited_actions?: PlanActionInputDto[];
   rationale: string;
   actor: string;
 }
@@ -401,12 +394,7 @@ export interface SubmitApprovalResponseDto {
 }
 
 export interface SubmitVerificationRequestDto {
-  cause_removed: boolean;
-  symptom_resolved: boolean;
-  hold_seconds: number;
-  coverage_pct: number;
-  before_sli: number;
-  after_sli: number;
+  verification_run_id: string;
   actor: string;
   note?: string;
 }
@@ -414,8 +402,10 @@ export interface SubmitVerificationRequestDto {
 export interface SubmitVerificationResponseDto {
   incident_id: string;
   status: "VERIFYING" | "PLANNING" | "ESCALATED";
-  cause_removed: boolean;
-  symptom_resolved: boolean;
+  cause_removed: boolean | null;
+  symptom_resolved: boolean | null;
+  verified: boolean;
+  mode: "fixture";
   metastable_storm_detected: boolean;
   event_id: string;
 }

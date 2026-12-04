@@ -218,20 +218,21 @@ export const apiClient = {
     });
   },
 
+  async getRuns(): Promise<Array<Record<string, unknown>>> {
+    if (USE_MOCKS) return [];
+    return requestJson("/runs");
+  },
+
+  async getAgentControl(): Promise<Record<string, unknown>> {
+    if (USE_MOCKS) return {default_autonomy_level: "L1", kill_switch_active: false};
+    return requestJson("/agent/control");
+  },
+
   async createPlan(
     incidentId: string,
     payload: CreatePlanRequestDto,
   ): Promise<CreatePlanResponseDto> {
-    if (USE_MOCKS) {
-      return {
-        plan_id: "PLAN-MOCK-001",
-        incident_id: incidentId,
-        status: "PROPOSED",
-        actions: payload.actions,
-        safety_gate_results: [],
-        requires_approval: true,
-      };
-    }
+    if (USE_MOCKS) throw new Error("Plans require a connected API");
     return requestJson<CreatePlanResponseDto>(
       `/incidents/${encodeURIComponent(incidentId)}/plans`,
       { method: "POST", body: JSON.stringify(payload) },
@@ -242,14 +243,7 @@ export const apiClient = {
     incidentId: string,
     payload: SubmitApprovalRequestDto,
   ): Promise<SubmitApprovalResponseDto> {
-    if (USE_MOCKS) {
-      return {
-        plan_id: payload.plan_id,
-        approval_state: payload.decision,
-        incident_status: payload.decision === "escalated" ? "ESCALATED" : "EXECUTING",
-        event_id: "EVT-MOCK-APR",
-      };
-    }
+    if (USE_MOCKS) throw new Error("Approval requires a connected API");
     return requestJson<SubmitApprovalResponseDto>(
       `/incidents/${encodeURIComponent(incidentId)}/approvals`,
       { method: "POST", body: JSON.stringify(payload) },
@@ -260,16 +254,7 @@ export const apiClient = {
     incidentId: string,
     payload: SubmitVerificationRequestDto,
   ): Promise<SubmitVerificationResponseDto> {
-    if (USE_MOCKS) {
-      return {
-        incident_id: incidentId,
-        status: payload.cause_removed && payload.symptom_resolved ? "VERIFYING" : "PLANNING",
-        cause_removed: payload.cause_removed,
-        symptom_resolved: payload.symptom_resolved,
-        metastable_storm_detected: false,
-        event_id: "EVT-MOCK-VER",
-      };
-    }
+    if (USE_MOCKS) throw new Error("Verification requires a connected API");
     return requestJson<SubmitVerificationResponseDto>(
       `/incidents/${encodeURIComponent(incidentId)}/verification`,
       { method: "POST", body: JSON.stringify(payload) },
@@ -280,13 +265,7 @@ export const apiClient = {
     incidentId: string,
     payload: CloseIncidentRequestDto,
   ): Promise<CloseIncidentResponseDto> {
-    if (USE_MOCKS) {
-      return {
-        incident_id: incidentId,
-        status: "RESOLVED",
-        event_id: "EVT-MOCK-CLOSE",
-      };
-    }
+    if (USE_MOCKS) throw new Error("Closure requires a connected API");
     return requestJson<CloseIncidentResponseDto>(
       `/incidents/${encodeURIComponent(incidentId)}/closure`,
       { method: "POST", body: JSON.stringify(payload) },
@@ -316,15 +295,7 @@ export const apiClient = {
     incidentId: string,
     payload: ExecuteActionRequestDto,
   ): Promise<ExecuteActionResponseDto> {
-    if (USE_MOCKS) {
-      return {
-        action_id: payload.action_id,
-        idempotency_key: payload.idempotency_key,
-        status: "QUEUED",
-        replayed: false,
-        outbox_job_id: "JOB-MOCK-001",
-      };
-    }
+    if (USE_MOCKS) throw new Error("Execution requires a connected API");
     return requestJson<ExecuteActionResponseDto>(
       `/incidents/${encodeURIComponent(incidentId)}/actions`,
       {
