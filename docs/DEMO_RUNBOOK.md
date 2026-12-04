@@ -79,7 +79,7 @@ stack only if those services are running and configured.
 | 5 | Verification and human closure | Only if a separately seeded test run provides actual later fixture evidence, sufficient coverage and hold. Otherwise demonstrate refusal. |
 | 6 | Agent control and platform health | Show stop/refusal and audit, not a promise to undo an in-flight effect. |
 | 7 | Learning/audit and extension evidence | Explain configured-off modules and show recorded CI evidence; do not fabricate a live model, chain receipt or percentage. |
-| 8 | In-app notifications | SENT means available in app, not external delivery. Telegram intentionally off. |
+| 8 | In-app notifications | SENT means available in app, not external delivery. Telegram default-off; see B18 for isolated opt-in after approval. |
 
 For a reproducible authorized recovery demonstration, use the existing isolated
 PostgreSQL integration test `tests/integration/test_recovery_worker.py` and its

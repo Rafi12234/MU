@@ -263,7 +263,8 @@ async def analyze(id: str, payload: AnalyzeInput, principal: CurrentPrincipal,
             })
         after = transition(conn, repo, current, "NEEDS_REVIEW", decision_state="UNCONFIRMED")
         event_on(conn, id, HistoryEventType.CAUSE_DECLINED, principal,
-                 "Causal corroboration pending; human review", current, after)
+                 "Causal corroboration pending; human review", current,
+                 {**after, "notification_provider": provider})
     return {"incident_id": id, "proposal": encoded(asdict(proposal)), "gaps": gaps,
             "status": "NEEDS_REVIEW", "telemetry": payload.telemetry, "provider": provider,
             "federated_model": "not_promoted"}

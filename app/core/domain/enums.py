@@ -115,6 +115,8 @@ class HistoryEventType(StrEnum):
     STEP_APPLIED = "step_applied"
     STEP_VERIFIED = "step_verified"
     EXPANSION_HELD = "expansion_held"
+    TWIN_REPORT_RECORDED = "twin_report_recorded"
+    TELEGRAM_TEST_REQUESTED = "telegram_test_requested"
 
 
 class ErrorCode(StrEnum):

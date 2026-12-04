@@ -352,7 +352,8 @@ def approve(id: str, payload: ApprovalInput, principal: CurrentPrincipal,
                   "escalated": "ESCALATED"}[payload.decision]
         after = transition(conn, repo, row, status)
         event_id = event_on(conn, id, HistoryEventType.APPROVAL_DECIDED, principal,
-                            "Human approval decision", row, after)
+                            "Human approval decision", row,
+                            {**after, "notification_action_id": payload.action_id})
         return {"plan_id": payload.plan_id, "approval_state": payload.decision,
                 "incident_status": status, "event_id": event_id}
 

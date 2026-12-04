@@ -227,6 +227,10 @@ export const apiClient = {
     if(USE_MOCKS) throw new Error("Replay requires connected API");
     return requestJson("/replay",{method:"POST",body:JSON.stringify(payload)});
   },
+  async testNotification():Promise<Record<string,unknown>> {
+    if(USE_MOCKS) throw new Error("Notification test requires connected API");
+    return requestJson("/notifications/test", {method:"POST"});
+  },
   async getNotifications():Promise<Array<Record<string,unknown>>> {
     if(USE_MOCKS) throw new Error("Notifications require connected API");
     return requestJson("/notifications");

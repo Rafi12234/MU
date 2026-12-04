@@ -53,11 +53,16 @@ export function ScenarioLab(){
 }
 
 export function NotificationsPage(){
-  const {token,actorId}=useAuth();const connected=!USE_MOCKS&&!!token;
+  const {token,actorId,permissions}=useAuth();const connected=!USE_MOCKS&&!!token;
+  const qc=useQueryClient();
+  const test=useMutation({mutationFn:apiClient.testNotification,onSuccess:()=>{void qc.invalidateQueries({queryKey:["notifications",token]});}});
   const q=useQuery({queryKey:["notifications",token],queryFn:apiClient.getNotifications,enabled:connected,refetchInterval:10000});
   if(!connected)return <p>Connect a demo role to view its actual inbox.</p>;
-  return <div className="space-y-3"><h1 className="text-2xl font-semibold">Notifications</h1><p>In-app inbox for {actorId}. SENT means persisted to the inbox, not read by a human. Telegram is disabled.</p>
-  <StateBoundary loading={q.isLoading} empty={!q.data?.length} error={errorInfo(q.error)}>{q.data?.map(r=><Card key={str(r.id)}><CardContent className="space-y-1 p-3"><b>{str(r.kind)}</b><p>{str(r.created_at)} · {str(r.state)}</p>{typeof r.entity_id==="string"&&r.entity_id.startsWith("INC-")&&<Link className="text-primary underline" to={"/incidents/"+encodeURIComponent(r.entity_id)}>{r.entity_id}</Link>}<p className="text-xs text-muted-foreground">Event {str(r.event_id)}</p></CardContent></Card>)}</StateBoundary></div>;
+  return <div className="space-y-3"><h1 className="text-2xl font-semibold">Notifications</h1><p>In-app inbox for {actorId}. SENT means persisted to the inbox, not read by a human. Telegram delivery appears for authorized platform/security roles when configured. SENT means Bot API accepted the message, not that an engineer read it.</p>
+  {permissions.includes("agent:control")&&<Button disabled={test.isPending} onClick={()=>test.mutate()}>Send Telegram TEST</Button>}
+  {test.isSuccess&&<p>Test request recorded. Check its actual delivery status below.</p>}
+  <ErrorMessage error={test.error}/>
+  <StateBoundary loading={q.isLoading} empty={!q.data?.length} error={errorInfo(q.error)}>{q.data?.map(r=><Card key={str(r.id)}><CardContent className="space-y-1 p-3"><b>{str(r.kind)}</b><p>{str(r.created_at)} · {str(r.channel)} · {str(r.state)}</p>{r.channel==="telegram"&&<p className="text-xs">Recipient: {str(r.recipient_alias)} · Attempts: {str(r.attempts)} · {str(r.last_error??"")}</p>}{typeof r.entity_id==="string"&&r.entity_id.startsWith("INC-")&&<Link className="text-primary underline" to={"/incidents/"+encodeURIComponent(r.entity_id)}>{r.entity_id}</Link>}<p className="text-xs text-muted-foreground">Event {str(r.event_id)}</p></CardContent></Card>)}</StateBoundary></div>;
 }
 
 export function ExtensionsPage(){

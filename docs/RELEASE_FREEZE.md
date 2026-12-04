@@ -14,7 +14,7 @@ further work without the owner's explicit decision.
 - [ ] Complete local [demo rehearsal](DEMO_RUNBOOK.md) with synthetic records.
 - [ ] Review [release scope and gaps](RELEASE_CANDIDATE.md), [acceptance](ACCEPTANCE.md)
   and [security assessment](SECURITY_SELF_ASSESSMENT.md).
-- [ ] Confirm all optional flags and Telegram off; secrets remain private;
+- [ ] Confirm optional flags off or explicitly reviewed; Telegram defaults off; secrets remain private;
   demo auth isolated to loopback; no production targets.
 - [ ] Confirm actual organizer freeze/deadline and approve selected scope or
   decline release until gaps are addressed.

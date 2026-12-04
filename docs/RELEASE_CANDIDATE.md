@@ -77,3 +77,7 @@ is closed merely because a CI workflow passes.
    the relevant regression and request approval of the new SHA.
 
 See [demo runbook](DEMO_RUNBOOK.md) and [human freeze checklist](RELEASE_FREEZE.md).
+
+## Reopened notification scope (B18 follow-up)
+
+The earlier H04/B18 cut above was the previous candidate's scope, not a permanent removal. The owner requested Telegram and reported private credentials plus direct Bot API test success. See [B18](implementation/B18_WIP.md) for default-off adapter, setup and limitations. Actual application delivery, G5 and full TG01–TG12 remain open. H05 must review the new exact commit after regression; the previous candidate is not frozen.
