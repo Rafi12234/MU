@@ -25,7 +25,7 @@ SCENARIOS = {
 
 def load_pinned(case: str, run_id: str) -> tuple[ScenarioBundle, dict[str, Any]]:
     if case not in SCENARIOS:
-        raise InvalidInputError("Unsupported scenario", "Select A–P; Q/R use isolated fault tests")
+        raise InvalidInputError("Unsupported scenario", "Select A-P; Q/R use isolated fault tests")
     relative = SCENARIOS[case]
     path = ROOT / "official" / relative
     manifest = json.loads((ROOT / "PINNED_TREE.json").read_text())
