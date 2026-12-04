@@ -12,7 +12,7 @@ All checkboxes are pending in this documentation-only repository.
 - [ ] Full corrected/advanced A–R scenarios and mandatory architecture/API/chaos tests; no case-ID hard-coding. See exact scenario matrix in Master Plan sections 9 and 11.
 
 ## Extension gates
-- [ ] X01 E01: compute baseline/candidate simulation, show assumptions, seeds, PASS/RISK/INCONCLUSIVE and unchanged real state; changed candidate invalidates prior simulation. PASS is not proof of cause.
+- [ ] X01 E01: compute baseline/candidate simulation, show assumptions, seeds, PASS/RISK/INCONCLUSIVE and unchanged real state; changed candidate invalidates prior simulation. PASS is not proof of cause. Q-011 subcases below are part of X01, not a new extension.
 - [ ] X02 E02: scoped checkpoint, progress, hold, partial failure, safe compensation or human escalation; reject concurrent version changes and duplicate execution.
 - [ ] X03 E03: actual Q-table update from verified reward, changed eligible ranking and held-out assessment; safety mask prevents unauthorized action.
 - [ ] X04 E04: three local clients receive common classifier, train separately, return weights/counts, validate schema/round/norm/duplicates, verify sample-weighted FedAvg independently, compare holdout metrics, failed quorum produces no model, no raw local rows in coordinator.
@@ -25,3 +25,16 @@ All checkboxes are pending in this documentation-only repository.
 - [ ] Authorized H01 review and explicit approval of DB_SCHEMA.md; run real PostgreSQL migrations, seed twice, check FK/check/index rules, run overlapping fixture replays, audit sequence concurrency, stale write and worker crash reconciliation, encryption/authorization and extension migration isolation.
 - [ ] Record actual version/commit, command, environment, result, log/receipt links, known limitations and unresolved organizer questions; no fabricated metrics.
 - [ ] Demo: customer error vs raw dashboard, exact ledger configuration evidence, simulation, approval and PR, verified recovery, correction/learning, tamper proof if implemented; include refusal, missing evidence and failover examples. Human controls and history remain available. Show disabled modules honestly.
+
+## X01-Q011 — B15 subcases (required if optional synthesis is enabled)
+
+- [ ] Q011-01 default off, twin disabled or unavailable: synthesis cannot execute; ordinary P0 path still works. Legacy scalar twin config normalizes with synthesis off.
+- [ ] Q011-02 no supported change event: no rollback invented; applicable predefined recovery bypasses synthesis; insufficient cause evidence routes to review.
+- [ ] Q011-03 Gemini proposes typed numeric modeled knob within configured range/unit/scope; unknown ID, unsupported knob, out-of-range, nonnumeric value, arbitrary script, injection or invalid JSON rejected by R16.
+- [ ] Q011-04 read-only `simulate_plan` only when E01 enabled; immutable snapshot and actual baseline/candidate results; no real-state mutation.
+- [ ] Q011-05 PASS at L3 still AWAITING_APPROVAL; no action effect until authorized exact approval and final safety/dry-run/version checks; changed digest/snapshot/version invalidates prior PASS/approval.
+- [ ] Q011-06 RISK and INCONCLUSIVE each escalate to a human developer with report/evidence; no repeated synthesized tuning or live side effect; exhausted budget, kill switch and unsafe controller also stop execution.
+- [ ] Q011-07 authorized PASS through existing worker/adapter, checkpoint if enabled, measured cause/symptom verification and human closure; safe compensation/escalation on actual failure; audit event and approval binding retained using existing schema.
+- [ ] Q011-08 X07: both twin flags off, R1–R17/A–R/guardrail/privacy regression passes. No additional tables or sixth innovation; if not tested, leave flag false and label proposed.
+
+Source: supplied task-board Q-011 deviation. These subcases are proposed verification details; no test has been executed by this documentation update.

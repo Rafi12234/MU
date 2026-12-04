@@ -41,7 +41,7 @@ Start from step 1 in a fresh repo; a task is done only with its required tests a
 | 29 | T03 | C | P0 | B12, B14 | Run real chaos/failover: API replica, worker, Collector, LLM failures. | Measured resilience, readable history, no duplicate execution. |
 | 30 | R01 | A | P0 | B14 | Write five ADRs and actual C4 context/container diagrams. | Architecture matches implementation. |
 | 31 | R02 | B | P0 | T02, T03 | Draft technical documentation and security self-assessment from tested core. | Actual versions, test results, limitations and evidence. |
-| 32 | B15 | A | P1 | B10, B14; core regression gate | E01 SimPy digital twin then E02 versioned checkpoints and scoped progressive remediation. | X01/X02: actual simulation, unchanged live state, safe compensation. |
+| 32 | B15 | A | P1 | B10, B14; core regression gate | E01 SimPy digital twin and Q-011 default-off bounded numeric synthesis (B04/B05/B08 follow-ups), then E02 versioned checkpoints and scoped progressive remediation. | X01/X02: actual simulation, Q-011 mandatory approval even L3 or escalation, unchanged live state, safe compensation. |
 | 33 | B16 | B | P1 | B11, B15 | E03 offline Q-learning; E04 three isolated local clients, distribute weights, train, aggregate FedAvg, evaluate, human promote. | X03/X04: actual updates, holdouts, safety mask, no raw central rows. |
 | 34 | B17 | C | P1 | B02, B05, B14; core regression gate; B16 approved artifact for registry | E05 encryption/DLP proof; four Besu QBFT validators; AuditAnchor, ApprovalReceipt, then ModelRegistry; durable async anchoring. | X05: real receipts, tamper detection, unauthorized writer refusal, outage recovery. |
 | 35 | T04 | B | P1 | B15, B16, B17, T02 | Run X01–X07; integrate tested extension panels with Lane D. | Core still works with flags off; integrated proof and honest gaps. |
@@ -58,7 +58,7 @@ Start from step 1 in a fresh repo; a task is done only with its required tests a
 | W1 — measurement and safety | A B01/B03/B04/B02 after their needs; B B05 then B08 after B05; C B07 then B06/B09 as eligible; D F02/F03 on contracts | G1–G2: real calculated impact, evidence, safety and durable storage; initial vertical slice |
 | W2 — execution and core integration | A B10 after B06/B09; B B11 then B14 after B10/B12; C B12 after B10; D F04/F05 then F06 | G3–G4: live evidence, Git Saga, agent controls, end-to-end UI and worker |
 | W3 — mandatory proof | A T02, C T03, A R01 and B R02 as dependencies clear | G5: actual core R1–R17, A–R and chaos evidence; fix core before optional extensions |
-| W4 — five innovations | A B15 then B B16; C B17 audit/privacy/receipt work in parallel; registry waits for B16 approval; D integrates enabled panels; B T04 after all selected modules | G6: X01–X07 pass or missing features explicitly disabled/documented |
+| W4 — five innovations | A B15 (E01, Q-011 with B04/B05/B08 follow-ups, E02) then B B16; C B17 audit/privacy/receipt work in parallel; registry waits for B16 approval; D integrates enabled panels; B T04 after all selected modules | G6: X01–X07 pass or missing features explicitly disabled/documented |
 | W5 — optional notification | H04 may be prepared earlier; C/D B18 only after W4 and core gate | Telegram tested or off; append TG01–TG12 results to T04/release evidence if implemented |
 | W6 — release | D R03; all lanes refresh R01/R02/test evidence as needed; H05 | G7: clean reproduction, final regression, frozen commit and honest demo |
 
@@ -86,4 +86,17 @@ Collect (C) → Observe/impact (A) → Correlate/attribute (B, Gemini and eviden
 - All mandatory requirements and scenario variants must be exercised; use actual backend query results, not copied values. Do not close an incident without verified recovery and human closure. Re-run mandatory regression after extensions.
 - Final release: record actual environment, commands, results, known limitations, disabled feature flags, release and model versions, commit hash and demo path. See ACCEPTANCE.md for individual evidence gates.
 
-Source/ordering decisions: the detailed chunk sequence is derived from the team's upstream implementation board and this repository's Revision 3 master plan; the serial ordering, W3-before-W4 gate, and release position are proposed coordination choices. The later upstream Q-011 experimental AI parameter-synthesis fallback is not imported as a new requirement here; this repository retains its finalized five-extension scope. H01 is still a draft in this repo. No implementation, test result, schedule feasibility or organizer approval is asserted.
+Source/ordering decisions: the detailed chunk sequence is derived from the team's upstream implementation board and this repository's Revision 3 master plan; the serial ordering, W3-before-W4 gate, and release position are proposed coordination choices. Revision 4 incorporates the supplied upstream Q-011 deviation as a default-off P1 subfeature of E01/B15, not a new chunk or sixth innovation; the 39-step order remains unchanged. H01 is still a draft in this repo. No implementation, test result, schedule feasibility or organizer approval is asserted.
+
+## 6. B15 internal implementation serial (Q-011 added in revision 4)
+
+1. Build and test the ordinary read-only SimPy twin against immutable snapshots; preserve baseline/candidate comparison.
+2. Add default-off `extensions.twin.ai_parameter_synthesis` under `extensions.twin.enabled` in config; accept old boolean twin settings only as enabled/disabled with synthesis off.
+3. B04 skip unsupported rollback when `change_event` empty; use normal predefined recovery first; integrate Q-011 only for evidence-supported non-Git/non-developer failures with no applicable predefined remedy.
+4. B05/B08 validate Gemini numeric proposals and expose only read-only `simulate_plan` while E01 enabled; bounded tools, no arbitrary code or writes.
+5. Enforce PASS → exact human approval even L3; RISK/INCONCLUSIVE → developer escalation, no repeated tuning. Revalidate candidate digest/version, dry-run, safety, autonomy/kill switch and approval before dispatch.
+6. Complete E02 checkpoint/progressive remediation and observed verification integration; expose report and human controls in UI. Test X01-Q011 and X02, then T04 and disabled-flag X07. No schema migration for Q-011; use existing revision 3 tables.
+
+## 7. Schedule alignment
+
+Uploaded task board records deadline 5 Dec 2026 10:30 UTC+6 and targets 4 Dec 17:00 (foundation/H01), 21:00 (walking skeleton), 5 Dec 03:00 (P0), 06:30 (P1/P2 if tested), 09:30 (freeze readiness). These are source planning targets, not a guarantee or current status; use actual organizer freeze. Q-011 stays inside B15. Preserve mandatory core regression before relying on extensions; T04 X01–X07 precedes optional B18, and TG01–TG12 results are appended afterward if B18 is enabled. R03/H05 must remain possible when any P1/P2 feature is cut.

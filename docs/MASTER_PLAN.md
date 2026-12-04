@@ -4,6 +4,8 @@
 **Scope:** R1–R17 + scenarios A–R + selected innovations E01–E05 (E05 includes three smart contracts) + optional Telegram notification adapter, built last  
 **Status:** Proposed implementation plan; no implementation or test result is asserted by this document.
 
+**Revision 4 (4 Dec 2026):** incorporates the supplied task board deviation Q-011 as a default-off B15/E01 fallback (bounded numeric AI parameter synthesis with mandatory human approval even at L3). Exactly five innovations and all mandatory requirements are retained. See E01-Q011 below. The relational schema remains revision 3. See [implementation pipeline](IMPLEMENTATION_PIPELINE.md) for the reconciled 39-step sequence.
+
 **Revision 3 (4 Dec 2026):** Gemini API is the selected initial reasoning provider. Exactly E01–E05 remain the selected extensions. See [incident workflow](WORKFLOW.md), [Gemini integration](GEMINI_INTEGRATION.md), [lane implementation plan](IMPLEMENTATION_PLAN.md), [database schema](DB_SCHEMA.md) and [acceptance checklist](ACCEPTANCE.md). Those documents clarify execution boundaries without dropping mandatory R1–R17 or scenarios A–R.  
 **Revision 2 [+] (4 Dec 2026):** adds (1) two more blockchain smart contracts to E05 (`ApprovalReceipt`, `ModelRegistry`, Section 7 E05-D) and (2) an optional Telegram notification adapter that sends human-action alerts and recovery reports, built last (Section 6). Everything else is unchanged.
 
@@ -551,7 +553,7 @@ Observe context -> plan next step -> validate typed tool call -> execute permitt
 | L0 | Read and explain only | All incidents when kill switch active |
 | L1 | Suggest attribution and plans; human confirms | Attribution and every R11 Git plan |
 | L2 | Execute exact human-approved action/args | Sensitive, non-idempotent, irreversible, recent-human/emergency targets (only if otherwise permitted) |
-| L3 | Execute allowlisted idempotent reversible actions within guardrails | Eligible retry/backoff, refresh, single-route circuit-break |
+| L3 | Execute allowlisted idempotent reversible actions within guardrails; never auto-execute Q-011 AI-synthesized tuning | Eligible retry/backoff, refresh, single-route circuit-break |
 
 - [ ] Typed tools: `query_metrics`, `query_logs`, `get_trace`, `list_changes`, `propose_attribution`, `propose_plan`, `open_revert_pr` and separately allowlisted write actions. No shell/raw cluster access. Every write supports dry-run and idempotency key. Tool results and human commands alone change state.
 - [ ] Model roles may be one model or multiple; substantive AI operational step must be demonstrated. Rules fallback preserves data and routes uncertain cases to manual review, not pretend AI succeeded.
@@ -768,7 +770,7 @@ Each module has a feature flag, typed input/output, persistent proof, a named ow
 
 | ID | Technology | Minimum working proof | Dependency |
 |---|---|---|---|
-| E01 | Digital Twin | Real baseline/candidate queue simulation; rejected risky change | R1/R4/R10 |
+| E01 | Digital Twin | Real baseline/candidate queue simulation; rejected risky change; Q-011 bounded tuning with approval or escalation | R1/R4/R10 |
 | E02 | Checkpoints + progressive remediation | Saved versions, scoped step, failed verification, safe compensation | R4/R5/R11/R12 |
 | E03 | RL | Actual Q-table update and changed eligible-action ranking on held-out context | R14, E01 |
 | E04 | FL | Three local clients, real weighted aggregation, held-out evaluation | R14, sanitized labeled data |
@@ -780,7 +782,9 @@ Implement typed domain-neutral contracts at adapters; domain interfaces may be d
 
 ```yaml
 extensions:
-  twin: false
+  twin:
+    enabled: false
+    ai_parameter_synthesis: false    # Q-011; requires enabled=true
   checkpoints_progressive: false
   rl: false
   federation: false
@@ -825,6 +829,28 @@ record(report)
 ```
 
 **Acceptance:** A-like pool contraction 200→20 plus finite pending limit causes queue/rejections; candidate restoring permitted capacity improves performance in one synthetic load, but another capacity-limited DB case is flagged risky. Model input changes alter output; no scenario-specific answers. Save parameters, assumptions, seed and measured runtime. Run mandatory live verification after authorized execution regardless of twin result.
+
+#### E01-Q011 — bounded AI parameter synthesis (B15, P1, default off)
+
+**Purpose:** when an evidence-supported non-developer/non-Git failure has no applicable rollback or predefined recovery action, let Gemini propose a limited configuration adjustment that the existing SimPy Digital Twin can actually model. This is part of E01, not a sixth innovation and not a P0 requirement. An empty change event alone is not proof of cause; missing or contradictory evidence goes to human review.
+
+**Activation:** `extensions.twin.enabled=true` AND `extensions.twin.ai_parameter_synthesis=true` (default false). The latter flag cannot enable the twin by itself. Change the former scalar `extensions.twin` to the nested configuration shape; normalize legacy boolean values to `enabled` with synthesis disabled. Disabled/unavailable flags never authorize synthesis. Ordinary mandatory recovery continues independently.
+
+**Eligible scope:** an exact evidence-supported service/route/target and version, numeric configuration fields already supported by the simulator and a permitted command adapter, with server-configured type, bounds, units, scope and invariants. Examples of candidate knobs, only when modeled and allowlisted: connection/pending limits, retry/backoff, timeout or downstream concurrency. Gemini receives only sanitized evidence, modeled knobs and constraints. It proposes typed numeric values, not code, shell commands, arbitrary YAML, credentials or a new tool. Do not invent values or assume capacity increases are safe.
+
+**Decision path:**
+1. B04 evaluates the ordinary least-invasive recovery ladder. Skip `roll_back` when the attribution has no supported `change_event`; never fabricate a commit. If a safe predefined action applies, use the ordinary workflow.
+2. B08 Gemini proposes one bounded numeric candidate under the existing R16 budgets. B05 validates exact entity, scope, allowed field/type/unit/range, evidence, current version, command schema, privacy, autonomy and repeat digest. Invalid or unsupported candidates cannot be simulated/executed; hold or escalate with reasons.
+3. B15 invokes read-only `simulate_plan(plan_id, snapshot_id)` through B05 only when E01 is enabled. Compare baseline and candidate against the same immutable snapshot, traffic, seeds and configured guard thresholds. Store actual predicted metrics, assumptions and report, not a model assertion of PASS.
+4. PASS: mark proposal origin `ai_synthesized` in the canonical action/plan envelope. Require exact human approval even at L3; perform mandatory dry-run and every other safety gate. Bind approval to args, target revision and applicable report. If arguments, version or snapshot change, invalidate the PASS and approval, simulate/review again. No execution until authorized and revalidated.
+5. RISK or INCONCLUSIVE: stop the Q-011 branch and escalate to a human developer with evidence and simulation output; do not run repeated tuning attempts after a failed report. Exhausted budget, missing simulator, unsafe ownership or invalid proposal also fail closed. Ordinary pre-synthesis evidence gathering/replanning remains bounded; no fixed four-attempt loop.
+6. Execute only through the existing permitted command/Saga adapter, checkpoint/progressive recovery when enabled, idempotency and reconciliation. Verify actual cause and symptoms with the required hold; failed recovery follows safe compensation/escalation. Only a human closes the incident.
+
+**Ownership and integration:** Lane A B15 owns the simulator and Q-011 gate; B04 `decide.py` and `safety_chain.py` get narrowly scoped P1 follow-up changes (skip unsupported rollback; mandatory approval for `ai_synthesized` even L3). Lane B B05 `guardrails.py` allows the read-only simulation tool only with E01 enabled; B08 uses typed Gemini proposals and existing budgets. Lane C supplies evidence and implements only authorized existing adapters; Lane D displays proposal origin, numeric diff, predicted before/after, assumptions, required approval or escalation reason. Add the flags in `config/extensions.yaml` when B15 is built. No changes to P0 scope or relational schema; origin and report references fit existing sanitized action args/safety verdict/trajectory/event fields and `twin_runs`. Core runs with Q-011 off.
+
+**Acceptance (X01-Q011 subcases, under X01/T04):** off flag denies synthesis; no change event skips rollback; applicable predefined action bypasses fallback; unsupported knob/out-of-range/unknown entity/malformed response denied; read-only simulation does not mutate real state; PASS at L3 remains awaiting approval and cannot execute unapproved; approval/diff/snapshot change forces fresh validation; RISK and INCONCLUSIVE escalate without mutation or repeated tuning; actual verified recovery after an authorized PASS; budget, kill switch and privacy remain effective; X07 core regression with flags off. A simulation PASS is never proof of attribution or actual recovery.
+
+**Illustrative example:** ledger database pool saturation has real supporting evidence but no causal Git revision and no applicable predefined remedy. If downstream concurrency is modeled and a safe adapter supports its adjustment, Gemini proposes a bounded numeric candidate. Twin predicts whether it reduces errors without overloading another dependency. PASS goes to human review; RISK or INCONCLUSIVE goes to the developer. No invented numbers, commits or unapproved changes.
 
 ### E02 — Checkpoint-Based Rollback & Progressive Remediation
 
@@ -1021,7 +1047,14 @@ flowchart TD
     CO --> AT
     AT --> D[Decide: required recovery ladder]
     RL[E03 frozen RL ranking] -. eligible candidates only .-> D
-    D --> T[E01 Twin simulation]
+    D --> Q{Applicable predefined action?}
+    Q -->|Yes| T[E01 Twin simulation]
+    Q -->|No; Q-011 eligible and enabled| QS[Gemini proposes validated numeric tuning]
+    Q -->|No; otherwise| H[Hold / human review]
+    QS --> QT[Read-only twin of exact synthesized candidate]
+    QT -->|PASS| QA[Mandatory human approval even L3]
+    QT -->|RISK or INCONCLUSIVE| H
+    QA --> G
     T -->|Risk or inconclusive| H[Hold / human review]
     T -->|Pass or disabled with explicit label| G[Mandatory safety + dry-run + approval]
     G -->|Allowed| R[E02 Checkpoint and scoped remediation]
@@ -1065,7 +1098,7 @@ Training or promotion commands are authenticated operator/CLI operations outside
 
 | Test | Expected proof |
 |---|---|
-| X01 | Twin risk test with varied synthetic load; baseline vs candidate computed, snapshot unchanged |
+| X01 | Twin risk test with varied synthetic load; baseline vs candidate computed, snapshot unchanged; Q-011 subcases verify default off, bounded numeric allowlist, mandatory approval even L3, stale report rejection and RISK/INCONCLUSIVE escalation |
 | X02 | Scoped recovery fails, compensation verified or held; concurrent edit blocked; replay once |
 | X03 | Q-table updates on verified rewards; held-out ranking and external action mask |
 | X04 | Three separated clients, FedAvg arithmetic, local/global metrics, invalid update rejected |
@@ -1124,7 +1157,7 @@ Start with interfaces and environment smoke checks during initial setup only if 
 
 | Owner | Minimum extension build sequence | Time-box after core stable (estimate, parallel) |
 |---|---|---|
-| A | E01 queue simulator → E02 checkpoint schema/step runner → compensation test | 2–3h |
+| A | E01 queue simulator → Q-011 gate with B04/B05/B08 follow-ups → E02 checkpoint schema/step runner → compensation test | 2–3h |
 | B | E03 trainable policy and holdout → E04 common feature schema/3 clients/aggregation/evaluation | 3–4h |
 | C | E05 privacy gates/encryption (start with core adapters) → four validator smoke → contract deploy → outbox anchor/verify → approval receipts → model registry (only if a model was approved) [+] | 4–6h |
 | D | Five compact UI panels → X01–X07 test evidence → demo and docs | 3–4h |
@@ -1325,7 +1358,7 @@ This is a suggested sequence, not an official order. [+] If the Telegram adapter
 
 ### 11.3 Team-selected extensions and adapter — check only actual proofs
 
-- [ ] E01 Digital Twin baseline/candidate comparison with limitations.
+- [ ] E01 Digital Twin baseline/candidate comparison with limitations; Q-011 bounded tuning default off, or tested approval/escalation subcases when enabled.
 - [ ] E02 granular mutable-stage checkpoints, progressive scoped expansion, safe compensation and concurrent-edit refusal.
 - [ ] E03 real Q-learning policy reward update and held-out before/after evaluation, safety mask and frozen version.
 - [ ] E04 three separated service-team clients, real FedAvg aggregation, local/global held-out evaluation, invalid-update rejection and approved model version.
@@ -1377,3 +1410,7 @@ Technical documentation links retained from the playbook (verify installed versi
 - Git recovery targets the causal configuration field(s) on the latest base, not a blind reset of a repository. Prepare branch/diff or sandbox PR, run CI/dry-run, obtain exact human approval and revalidate before merge/sync. No live side effect before the required gate. Non-Git failures use the applicable recovery ladder, not arbitrary generated scripts.
 - Proposed investigation ceilings are 12 steps, 20 calls, 8,000 tokens, 120 seconds; at most three executed actions per hour per incident. No mandatory four-attempt simulation loop. Low-risk allowlisted actions may execute at L3; human closure is always required after measured verification.
 - E03 and E04 are offline advisory models, not Gemini weight training. E05 records sanitized fingerprints asynchronously; no chain-dependent approval. See companion docs for examples and checks.
+
+## Revision 4 — task-board reconciliation
+
+Source: supplied Implementation Plan & Live Task Board, deviation log 4 Dec 2026 19:30 (Q-011). Deadline recorded there: 5 Dec 2026 10:30 UTC+6; intermediate targets are planning targets, not proof of elapsed work. Use the local dependency order and mandatory regression gate in IMPLEMENTATION_PIPELINE.md. Do not inherit completion, owners' claims or H01 approval from the separate repository. All selected P1 modules remain conditional on tested core; optional Telegram last. Q-011 has no new table, no new innovation and no unrestricted AI coding/remediation.
