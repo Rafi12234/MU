@@ -28,9 +28,11 @@ import type {
   SubmitVerificationResponseDto,
 } from "./contracts";
 import {
+  MOCK_EVIDENCE,
   MOCK_HISTORY,
   MOCK_INCIDENTS,
   MOCK_OBSERVATIONS,
+  MOCK_REVISIONS,
   MOCK_SERVICES,
   MOCK_SLOS,
   mockIncidentDetail,
@@ -175,7 +177,7 @@ export const apiClient = {
     });
   },
   async getEvidence(id: string): Promise<Array<Record<string, unknown>>> {
-    if (USE_MOCKS) return [];
+    if (USE_MOCKS) return id === "INC-001" ? MOCK_EVIDENCE : [];
     return requestJson(`/incidents/${encodeURIComponent(id)}/evidence`);
   },
 
@@ -276,8 +278,11 @@ export const apiClient = {
     params?: RevisionsQueryParams,
   ): Promise<{ revisions: Array<Record<string, unknown>>; sources_searched: string[] }> {
     if (USE_MOCKS) {
+      const filtered = params?.source
+        ? MOCK_REVISIONS.filter((r) => r.source_type === params.source)
+        : MOCK_REVISIONS;
       return {
-        revisions: [],
+        revisions: filtered,
         sources_searched: ["git", "gitops", "k8s_audit", "feature_flag"],
       };
     }

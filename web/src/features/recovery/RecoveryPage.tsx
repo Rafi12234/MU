@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select } from "@/components/ui/primitives";
 import { StateBoundary, ErrorView } from "@/components/StateViews";
+import { AuditTimeline } from "@/components/IncidentVisuals";
 
 type Row = Record<string, unknown>;
 const ladder = ["retry_with_backoff","refresh","circuit_break","fall_back","roll_back","quarantine","escalate"];
@@ -83,7 +84,7 @@ function RecoveryDetail({detail,verification}:{detail:IncidentDetailDto;verifica
         return <Card key={id}><CardHeader><CardTitle>{str(a.action)} · {str(a.target)}</CardTitle><Badge variant="outline">{str(a.execution_state)}</Badge></CardHeader><CardContent className="space-y-3">
           <p className="text-xs break-all">Action {id} · {str(a.idempotency_class)} · {str(a.reversibility)}</p><p className="text-sm break-all">Field: {str(args.field)}</p><div className="grid grid-cols-2 gap-2"><div className="rounded border border-border p-3 break-all"><p className="text-xs">Current</p><code>{str(args.current_value)}</code></div><div className="rounded border border-border p-3 break-all"><p className="text-xs">Rollback target</p><code>{str(args.previous_value)}</code></div></div>
           <p className="text-xs break-all">Target revision: {str(args.revision_id)}</p><p className="text-xs break-all">Exact arguments digest: {str(a.args_digest)}</p><p className="text-xs break-all">Idempotency key: {str(a.idempotency_key)}</p><p className="text-sm">Blast radius: {str(a.blast_radius)}</p>
-          <p className="text-sm">Dry run: {str(a.dry_run_verdict)} · external operation: {str(a.external_op_ref)}</p><p className="text-sm">Git/CI/sync: hosted integration not available; only recorded simulator outcome is authoritative.</p>{a.outcome_payload!=null&&<pre className="whitespace-pre-wrap break-all text-xs border border-border rounded p-2">{JSON.stringify(a.outcome_payload,null,2)}</pre>}
+          <p className="text-sm">Dry run: {str(a.dry_run_verdict)} · external operation: {str(a.external_op_ref)}</p><p className="text-sm">Git/CI/sync: hosted integration not available; only recorded simulator outcome is authoritative.</p>{a.outcome_payload!=null&&<div className="rounded-xl border border-border/70 bg-background/60 p-3 space-y-2"><div className="flex flex-wrap items-center justify-between gap-2 text-xs"><span className="font-semibold">Recorded simulator outcome</span><Badge variant="outline">{str(record(a.outcome_payload).status ?? a.execution_state)}</Badge></div><div className="grid gap-1.5 sm:grid-cols-2 text-xs">{Object.entries(record(a.outcome_payload)).slice(0,6).map(([k,v])=><div key={k} className="rounded border border-border/50 bg-background px-2 py-1 flex items-center justify-between gap-2"><span className="text-muted-foreground">{k}</span><span className="font-mono truncate">{typeof v==="object"?JSON.stringify(v):str(v)}</span></div>)}</div><details><summary className="cursor-pointer text-xs text-primary">Raw outcome JSON</summary><pre className="mt-1 whitespace-pre-wrap break-all text-xs border border-border rounded p-2">{JSON.stringify(a.outcome_payload,null,2)}</pre></details></div>}
           <p className="text-sm">Exact unexpired approval: {approved?"present":"not present"}</p>
           {detail.approvals.filter(ap=>ap.action_id===a.id).map(ap=><div key={String(ap.id)} className="border-l-2 border-border pl-3 text-xs"><p>{str(ap.decision)} · {str(ap.approver_actor)} · expires {str(ap.expires_at)}</p><p>{str(ap.rationale)}</p></div>)}
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={reviewed===id} onChange={e=>setReviewed(e.target.checked?id:"")} disabled={!allow("approve")||!awaiting||busy}/> I reviewed the exact field change and digest</label>
@@ -95,11 +96,39 @@ function RecoveryDetail({detail,verification}:{detail:IncidentDetailDto;verifica
       })}
     </> : <>
       <Card><CardHeader><CardTitle>Independent recovery verification</CardTitle></CardHeader><CardContent className="space-y-3"><p className="text-sm">Choose a distinct persisted fixture run with a later observation window. The server derives cause removal and symptom recovery from evidence; neither value can be entered manually.</p><label>Verification run<Select className="block w-full" value={run} onChange={e=>setRun(e.target.value)}><option value="">Select later fixture run</option>{later.map(r=><option key={String(r.run_id)} value={String(r.run_id)}>{str(r.run_id)} · {str(r.window_start)}</option>)}</Select></label><Button disabled={!allow("verify")||inc.status!=="VERIFYING"||!later.some(r=>r.run_id===run)||busy} onClick={()=>mutation.mutate({kind:"verify"})}>Evaluate observed recovery</Button>{!later.length&&<p className="text-sm text-muted-foreground">No suitable later fixture run available.</p>}</CardContent></Card>
-      {detail.verifications.map(v=><Card key={String(v.id)}><CardHeader><CardTitle>{str(v.verification_status)}</CardTitle><p className="text-xs">{str(v.created_at)} · {str(v.verified_by)}</p></CardHeader><CardContent className="space-y-2"><p className="flex items-center gap-2">Cause removed <Outcome value={v.cause_removed}/></p><p className="flex items-center gap-2">Symptom resolved <Outcome value={v.symptom_resolved}/></p><p className="text-sm">Before SLI {percent(v.before_sli as string|number|null)} · after SLI {percent(v.after_sli as string|number|null)}</p><p className="text-sm">Required hold {str(v.hold_seconds)}s · coverage {str(v.coverage_pct)}%</p><p className="text-sm">Window: {str(v.evaluation_window_start)} — {str(v.evaluation_window_end)}</p><p className="text-sm">Metastable storm: {str(v.metastable_storm)}</p><details><summary className="text-sm cursor-pointer">Evidence IDs</summary><pre className="whitespace-pre-wrap break-all text-xs">{str(v.evidence_ids)}</pre></details></CardContent></Card>)}
+      {detail.verifications.map(v=>{
+        const beforeNum = v.before_sli != null ? Math.min(100, Math.max(0, Number(v.before_sli) * 100)) : null;
+        const afterNum = v.after_sli != null ? Math.min(100, Math.max(0, Number(v.after_sli) * 100)) : null;
+        const covNum = v.coverage_pct != null ? Math.min(100, Math.max(0, Number(v.coverage_pct))) : 0;
+        const evIds = Array.isArray(v.evidence_ids) ? v.evidence_ids.map(String) : [];
+        return <Card key={String(v.id)} data-testid="verification-visual-card"><CardHeader><CardTitle>{str(v.verification_status)}</CardTitle><p className="text-xs text-muted-foreground">{str(v.created_at)} · {str(v.verified_by)}</p></CardHeader><CardContent className="space-y-3">
+          <div className="grid gap-2 sm:grid-cols-2">
+            <div className="rounded-lg border border-border/60 bg-background/60 p-2.5 flex items-center justify-between text-sm"><span>Cause removed</span><Outcome value={v.cause_removed}/></div>
+            <div className="rounded-lg border border-border/60 bg-background/60 p-2.5 flex items-center justify-between text-sm"><span>Symptom resolved</span><Outcome value={v.symptom_resolved}/></div>
+          </div>
+          <div className="rounded-xl border border-border/60 bg-background/60 p-3 space-y-2 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="font-medium">Before vs. After SLI</span>
+              {beforeNum!=null && afterNum!=null && <Badge variant={afterNum>=beforeNum?"secondary":"destructive"} className="font-mono">{afterNum>=beforeNum?"+":""}{(afterNum-beforeNum).toFixed(2)}pp</Badge>}
+            </div>
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2"><span className="w-12 text-muted-foreground">Before</span><div className="h-2.5 flex-1 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-amber-500" style={{width:`${beforeNum??0}%`}}/></div><span className="w-16 text-right font-mono tabular-nums">{percent(v.before_sli as string|number|null)}</span></div>
+              <div className="flex items-center gap-2"><span className="w-12 text-muted-foreground">After</span><div className="h-2.5 flex-1 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{width:`${afterNum??0}%`}}/></div><span className="w-16 text-right font-mono tabular-nums">{percent(v.after_sli as string|number|null)}</span></div>
+            </div>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-3 text-xs">
+            <div className="rounded-lg border border-border/60 bg-background/60 p-2.5"><p className="text-muted-foreground">Required hold</p><p className="font-mono font-semibold text-sm">{str(v.hold_seconds)}s</p></div>
+            <div className="rounded-lg border border-border/60 bg-background/60 p-2.5 space-y-1"><div className="flex justify-between"><span className="text-muted-foreground">Coverage</span><span className="font-mono font-semibold">{str(v.coverage_pct)}%</span></div><div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{width:`${covNum}%`}}/></div></div>
+            <div className="rounded-lg border border-border/60 bg-background/60 p-2.5"><p className="text-muted-foreground">Metastable storm</p><Badge variant={v.metastable_storm===true?"destructive":"secondary"} className="mt-0.5">{v.metastable_storm===true?"Detected":"None"}</Badge></div>
+          </div>
+          <p className="text-xs text-muted-foreground">Window: {str(v.evaluation_window_start)} — {str(v.evaluation_window_end)}</p>
+          <div className="flex flex-wrap items-center gap-1.5 text-xs"><span className="text-muted-foreground">Evidence IDs:</span>{evIds.length?evIds.map(eid=><Badge key={eid} variant="outline" className="font-mono text-[10px]">{eid}</Badge>):<span>{str(v.evidence_ids)}</span>}</div>
+        </CardContent></Card>;
+      })}
       <Card><CardHeader><CardTitle>Human closure</CardTitle></CardHeader><CardContent className="space-y-2"><p className="text-sm">{canClose(detail)?"Latest executed action has verified recovery.":"Closure blocked: latest executed action must have verified cause and symptoms."}</p><label>Closure note<textarea className={inputClass} value={closure} maxLength={1000} onChange={e=>setClosure(e.target.value)}/></label><Button disabled={!allow("close")||!canClose(detail)||!closure.trim()||busy} onClick={()=>mutation.mutate({kind:"close"})}>Close verified incident</Button></CardContent></Card>
     </>}
     {message&&<p role="status">{message}</p>}{error&&<ErrorView {...error}/>}
-    <Card><CardHeader><CardTitle>Recorded action timeline</CardTitle></CardHeader><CardContent className="space-y-2">{detail.history.map(e=><div key={e.id} className="border-l-2 border-border pl-3 text-sm"><strong>{e.event_type}</strong> · {e.actor}<p className="text-xs text-muted-foreground">{e.timestamp}</p><p>{e.note}</p></div>)}</CardContent></Card>
+    <AuditTimeline title="Recorded action timeline" events={detail.history}/>
   </div>;
 }
 
