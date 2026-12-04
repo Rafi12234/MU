@@ -4,6 +4,8 @@ WORKDIR /srv/app
 COPY pyproject.toml uv.lock ./
 COPY app app
 COPY extensions extensions
-RUN uv sync --frozen --no-dev
+COPY config config
+ARG B15_INSTALL_EXTENSIONS=false
+RUN if [ "$B15_INSTALL_EXTENSIONS" = "true" ]; then uv sync --frozen --no-dev --extra extensions; else uv sync --frozen --no-dev; fi
 EXPOSE 8000
 CMD ["/srv/app/.venv/bin/uvicorn", "app.api.main:app", "--host", "0.0.0.0", "--port", "8000"]

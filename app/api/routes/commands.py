@@ -1,6 +1,7 @@
 """Audited human commands. Execution is queued, not performed by the HTTP API."""
 from __future__ import annotations
 
+import hashlib
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
@@ -10,7 +11,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select, update
 from sqlalchemy.engine import Connection
 
+from app.adapters.storage.checkpoint_store import create_checkpoint_on
 from app.adapters.storage.outbox import Outbox
+from app.adapters.storage.progressive import partitioned_revisions, validate_partition_plan
 from app.adapters.storage.repositories import Repositories
 from app.api.auth import CurrentPrincipal, Principal
 from app.api.routes.read import State, event_on
@@ -32,6 +35,7 @@ from app.core.domain.errors import DomainError, InvalidInputError, InvalidStateT
 from app.core.domain.models import ApprovalRecord, ConfigRevision, Incident, RemediationAction
 from app.core.policies.safety_chain import SafetyChain
 from app.core.policies.safety_types import ControllerState, SafetyContext, compute_args_digest
+from app.extension_flags import load_b15_flags
 
 router = APIRouter()
 
@@ -223,6 +227,7 @@ def attribute(id: str, payload: AttributionInput, principal: CurrentPrincipal,
 
 class PlanInput(Command):
     actions: list[dict[str, Any]] = Field(min_length=1, max_length=7)
+    progressive_revision_ids: list[str] = Field(default_factory=list, max_length=7)
 
 
 @router.post("/incidents/{id}/plans")
@@ -236,40 +241,63 @@ def plan(id: str, payload: PlanInput, principal: CurrentPrincipal,
         if row["status"] not in {"ATTRIBUTED", "PLANNING"} or not row["attributed_cause"]:
             raise InvalidStateTransitionError("Plan needs attribution", "Confirm exact cause first")
         claim = row["attributed_cause"]
+        if not claim.get("change_event"):
+            raise InvalidInputError("Rollback lacks change evidence", "Escalate for human review")
         revision = repo.get_on(conn, "config_revisions", id=claim["change_event"])
-        target = f'{revision["object_kind"]}/{revision["object_name"]}'
-        # The initial executor supports a single scoped fixture rollback only.
-        if len(payload.actions) != 1:
-            raise InvalidInputError(
-                "Unsupported plan", "One scoped rollback is currently supported",
+        progressive = bool(payload.progressive_revision_ids)
+        if progressive:
+            if not load_b15_flags().checkpoints:
+                raise InvalidInputError("Progressive extension disabled", "Use ordinary recovery")
+            revisions = partitioned_revisions(
+                conn, repo, row, payload.progressive_revision_ids, revision["id"],
             )
-        request = payload.actions[0]
-        if request.get("action") != "roll_back" or request.get("target") != target:
-            raise InvalidInputError("Unsupported action", "Choose the attributed rollback target")
-        plan_id, action_id = new_id("PLAN"), new_id("ACT")
-        action = RemediationAction(
-            action_id, LadderLevel.ROLL_BACK, "roll_back", target,
-            {"field": revision["field"], "current_value": revision["current_value"],
-             "previous_value": revision["previous_value"], "revision_id": revision["id"]},
-            IdempotencyClass.NON_IDEMPOTENT, Reversibility.PARTIALLY_REVERSIBLE,
-            (row["service_id"],), idempotency_key=new_id("IDEM"),
-        )
-        digest = compute_args_digest(action)
+        else:
+            revisions = [revision]
+        if len(payload.actions) != len(revisions):
+            raise InvalidInputError("Plan scope mismatch", "Select exact supported rollback scopes")
+        plan_id = new_id("PLAN")
+        actions: list[RemediationAction] = []
+        for index, rev in enumerate(revisions, 1):
+            target = f'{rev["object_kind"]}/{rev["object_name"]}'
+            request = payload.actions[index - 1]
+            if request.get("action") != "roll_back" or request.get("target") != target:
+                raise InvalidInputError("Unsupported action", "Choose the exact rollback target")
+            args: dict[str, Any] = {
+                "field": rev["field"], "current_value": rev["current_value"],
+                "previous_value": rev["previous_value"], "revision_id": rev["id"],
+            }
+            if progressive:
+                args["progressive_route"] = rev["progressive_route"]
+                args["progressive_step"] = index
+            action = RemediationAction(
+                new_id("ACT"), LadderLevel.ROLL_BACK, "roll_back", target, args,
+                IdempotencyClass.NON_IDEMPOTENT, Reversibility.PARTIALLY_REVERSIBLE,
+                (row["service_id"],), idempotency_key=new_id("IDEM"),
+            )
+            actions.append(action)
+        digests = [compute_args_digest(action) for action in actions]
+        plan_digest = (hashlib.sha256("".join(digests).encode()).hexdigest()
+                       if progressive else digests[0])
         repo.insert_on(conn, "remediation_plans", {
             "id": plan_id, "incident_id": id, "ladder_level": "roll_back",
-            "approval_state": "PENDING", "safety_verdict": {"requires_approval": True},
-            "plan_digest": digest,
+            "approval_state": "PENDING", "safety_verdict": {
+                "requires_approval": True, "progressive": progressive,
+            },
+            "plan_digest": plan_digest,
         })
-        saved, _ = repo.insert_action_on(conn, {
-            "id": action_id, "plan_id": plan_id, "incident_id": id,
-            "ladder_level": action.ladder_level.value, "action": action.action,
-            "target": target, "args": action.args, "args_digest": digest,
-            "idempotency_key": action.idempotency_key,
-            "idempotency_class": action.idempotency_class.value,
-            "reversibility": action.reversibility.value,
-            "blast_radius": list(action.blast_radius_services), "requires_approval": True,
-            "action_number": 1,
-        })
+        saved = []
+        for index, (action, digest) in enumerate(zip(actions, digests, strict=True), 1):
+            inserted, _ = repo.insert_action_on(conn, {
+                "id": action.action_id, "plan_id": plan_id, "incident_id": id,
+                "ladder_level": action.ladder_level.value, "action": action.action,
+                "target": action.target, "args": action.args, "args_digest": digest,
+                "idempotency_key": action.idempotency_key,
+                "idempotency_class": action.idempotency_class.value,
+                "reversibility": action.reversibility.value,
+                "blast_radius": list(action.blast_radius_services), "requires_approval": True,
+                "action_number": index,
+            })
+            saved.append(inserted)
         if row["status"] == "ATTRIBUTED":
             planning = transition(conn, repo, row, "PLANNING")
             event_on(conn, id, HistoryEventType.STAGE_TRANSITIONED, principal,
@@ -279,7 +307,7 @@ def plan(id: str, payload: PlanInput, principal: CurrentPrincipal,
         event_on(conn, id, HistoryEventType.PLAN_PROPOSED, principal,
                  "Scoped fixture rollback proposed; no execution", row, after)
         return {"plan_id": plan_id, "incident_id": id, "status": "PENDING",
-                "actions": [saved], "safety_gate_results": [], "requires_approval": True}
+                "actions": saved, "safety_gate_results": [], "requires_approval": True}
 
 
 class ApprovalInput(Command):
@@ -302,6 +330,12 @@ def approve(id: str, payload: ApprovalInput, principal: CurrentPrincipal,
             raise InvalidStateTransitionError("Approval not pending", "Reload incident")
         action = repo.get_on(conn, "remediation_actions", id=payload.action_id,
                              incident_id=id, plan_id=payload.plan_id)
+        if action["execution_state"] != "PROPOSED":
+            raise InvalidStateTransitionError("Action not pending", "Select next proposed step")
+        if action["args"].get("progressive_step") is not None:
+            if not load_b15_flags().checkpoints:
+                raise InvalidStateTransitionError("Progressive extension disabled", "Hold plan")
+            validate_partition_plan(conn, repo, row, action)
         if action["args_digest"] != payload.args_digest:
             raise InvalidInputError("Approval digest mismatch", "Review current exact action")
         repo.insert_on(conn, "approvals", {
@@ -354,7 +388,26 @@ def execute(id: str, payload: ExecuteInput, principal: CurrentPrincipal,
                     "original_outcome": action["outcome_payload"]}
         if row["status"] != "AWAITING_APPROVAL":
             raise InvalidStateTransitionError("Execution not pending", "Reload incident")
+        if action["args"].get("progressive_step") is not None:
+            if not load_b15_flags().checkpoints:
+                raise InvalidStateTransitionError("Progressive extension disabled", "Hold plan")
+            validate_partition_plan(conn, repo, row, action)
         check_action(conn, repo, row, action)
+        job_payload = {"incident_id": id, "action_id": action["id"]}
+        if load_b15_flags().checkpoints:
+            run = repo.get_on(conn, "fixture_runs", run_id=row["run_id"])
+            if run["adapter_mode"] != "fixture":
+                raise InvalidInputError("Checkpoint mode is fixture only", "Use isolated replay")
+            try:
+                identifier = create_checkpoint_on(conn, action_from(action))
+            except ValueError as exc:
+                raise InvalidInputError(
+                    "Checkpoint unavailable", "Check encryption and scope",
+                ) from exc
+            job_payload["checkpoint_id"] = identifier
+            event_on(conn, id, HistoryEventType.CHECKPOINT_CREATED, principal,
+                     "Encrypted scoped checkpoint committed with dispatch intent", {},
+                     {"checkpoint_id": identifier, "action_id": action["id"]})
         after = transition(conn, repo, row, "EXECUTING")
         event_id = event_on(conn, id, HistoryEventType.STAGE_TRANSITIONED, principal,
                             "Action queued for independent worker", row, after)
@@ -362,5 +415,5 @@ def execute(id: str, payload: ExecuteInput, principal: CurrentPrincipal,
         conn.execute(update(table).where(table.c.id == action["id"])
                      .values(execution_state="QUEUED"))
         Outbox.enqueue_on(conn, job_id, action["idempotency_key"], "execute_action", event_id,
-                          {"incident_id": id, "action_id": action["id"]})
+                          job_payload)
         return {**result, "status": "QUEUED", "replayed": False}

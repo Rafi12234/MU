@@ -10,6 +10,7 @@ from app.adapters.telemetry.self_metrics import install_metrics
 from app.api.auth import router as auth_router
 from app.api.dependencies import AppState
 from app.api.routes.commands import router as command_router
+from app.api.routes.extensions import router as extension_router
 from app.api.routes.health import router as health_router
 from app.api.routes.learning import router as learning_router
 from app.api.routes.operations import router as operations_router
@@ -45,6 +46,7 @@ def create_app(db: Database | None = None) -> FastAPI:
     app.include_router(learning_router)
     app.include_router(replay_router)
     app.include_router(operations_router)
+    app.include_router(extension_router)
     return app
 
 
