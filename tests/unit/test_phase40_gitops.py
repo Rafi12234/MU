@@ -317,7 +317,8 @@ def test_database_approval_worker_and_sync(connected, monkeypatch: pytest.Monkey
         })
         assert response.status_code == 200, response.text
         response = client.post(endpoint+"/plans", headers=headers, json={
-            **actor, "execution_adapter": "github_demo", "actions": [{"action": "roll_back", "target": "Deployment/payments-api"}],
+            **actor, "execution_adapter": "github_demo",
+            "actions": [{"action": "roll_back", "target": "Deployment/payments-api"}],
         })
         assert response.status_code == 200, response.text
         plan = response.json()
