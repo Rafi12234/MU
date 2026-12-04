@@ -1,0 +1,24 @@
+name: cha-bagan-ops-ai
+# S00 only. Neon is external; no local database is started or migrated.
+services:
+  api-1:
+    build:
+      context: ../..
+      dockerfile: infra/compose/Dockerfile.api
+    environment:
+      API_INSTANCE_ID: api-1
+  api-2:
+    build:
+      context: ../..
+      dockerfile: infra/compose/Dockerfile.api
+    environment:
+      API_INSTANCE_ID: api-2
+  lb:
+    image: haproxy:3.0-alpine
+    volumes:
+      - ../haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    ports:
+      - "127.0.0.1:${HAPROXY_PORT:-8000}:8000"
+    depends_on:
+      - api-1
+      - api-2

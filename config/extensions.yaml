@@ -1,0 +1,13 @@
+extensions:
+  twin:
+    enabled: false
+    ai_parameter_synthesis: false
+  checkpoints_progressive: false
+  rl: false
+  federation: false
+  blockchain_anchors: false
+  blockchain_approval_receipts: false
+  blockchain_model_registry: false
+notifications:
+  inapp: true
+  telegram: false
