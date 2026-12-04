@@ -179,6 +179,28 @@ def verify(id: str, payload: VerificationInput, principal: CurrentPrincipal,
                 conn, repo, initial, after_run, row["service_id"], route,
                 config["latency_target_ms"],
             )
+        if route is not None and following is not None:
+            # Unchanged future scopes must not regress while the current scope is held.
+            future = conn.execute(select(action_table).where(
+                action_table.c.plan_id == action["plan_id"],
+                action_table.c.action_number > action["action_number"],
+            ).order_by(action_table.c.action_number)).mappings().all()
+            for pending in future:
+                pending_route = pending["args"]["progressive_route"]
+                old_sli, _, _, _ = observed(conn, repo, initial, row["service_id"], pending_route)
+                new_sli, new_coverage, new_seconds, pending_evidence = observed(
+                    conn, repo, after_run, row["service_id"], pending_route,
+                )
+                verified = (
+                    verified and old_sli is not None and new_sli is not None
+                    and new_sli >= old_sli and new_coverage >= Decimal("0.95")
+                    and new_seconds >= 120
+                    and no_load_regression(
+                        conn, repo, initial, after_run, row["service_id"],
+                        pending_route, config["latency_target_ms"],
+                    )
+                )
+                evidence = list(dict.fromkeys(evidence + pending_evidence))
         if route is not None and following is None:
             # Require all earlier scopes again and service-wide health at the final hold.
             full_sli, full_coverage, full_seconds, full_evidence = observed(

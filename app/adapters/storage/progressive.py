@@ -17,7 +17,7 @@ def partitioned_revisions(
 ) -> list[dict[str, Any]]:
     """Each partition requires stored metadata, linked revision and route errors."""
     if not 2 <= len(ids) <= 7 or len(set(ids)) != len(ids) or ids[0] != attributed_id:
-        raise InvalidInputError("Invalid partition selection", "Select 2–7 exact linked revisions")
+        raise InvalidInputError("Invalid partition selection", "Select 2-7 exact linked revisions")
     run = repo.get_on(conn, "fixture_runs", run_id=incident["run_id"])
     if run["adapter_mode"] != "fixture" or incident["decision_state"] != "CONFIRMED":
         raise InvalidInputError("Progressive mode requires confirmed fixture scope",

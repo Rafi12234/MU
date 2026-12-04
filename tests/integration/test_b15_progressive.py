@@ -61,7 +61,8 @@ def test_partition_expansion(
             for index, route in enumerate(routes):
                 for j in range(12):
                     identifier = f"{run_id}-OBS-{index}-{j}"
-                    bad = (code == "initial" and j == 0) or route == bad_route
+                    bad = ((code == "initial" or (code == "partial" and route == "/b"))
+                           and j == 0) or route == bad_route
                     repo.insert_on(conn, "request_observations", {
                         "id": identifier, "run_id": run_id, "raw_req_id": identifier,
                         "timestamp": begin + timedelta(seconds=1+j*10), "route": route,
@@ -158,8 +159,8 @@ def test_partition_expansion(
                 assert replay.status_code == 200 and replay.json()["replayed"]
                 later = "LATER-" + suffix + str(i)
                 begin = now + timedelta(minutes=i*2)
-                bad = routes[1] if i == 0 or outcome == "bad_hold" else ""
-                add_run(later, begin, "later", bad)
+                bad = routes[1] if i == 1 and outcome == "bad_hold" else ""
+                add_run(later, begin, "partial" if i == 0 else "later", bad)
                 with db.transaction() as conn:
                     for j in range(i+1):
                         repo.insert_on(conn, "config_revisions", {
