@@ -223,6 +223,22 @@ export const apiClient = {
     return requestJson("/runs");
   },
 
+  async setAgentControl(payload: {actor:string; version:number; default_autonomy_level:string; kill_switch_active:boolean; reason:string}): Promise<Record<string, unknown>> {
+    if (USE_MOCKS) throw new Error("Agent control requires connected API");
+    return requestJson("/agent/control", {method:"PUT",body:JSON.stringify(payload)});
+  },
+  async getPlatformHealth(): Promise<Record<string, unknown>> {
+    if (USE_MOCKS) throw new Error("Health requires connected API");
+    return requestJson("/platform/health");
+  },
+  async getCalibration(): Promise<Record<string, unknown>> {
+    if (USE_MOCKS) throw new Error("Calibration requires connected API");
+    return requestJson("/learning/calibration");
+  },
+  async getAuditReport(id:string): Promise<Record<string, unknown>> {
+    if (USE_MOCKS) throw new Error("Audit export requires connected API");
+    return requestJson("/incidents/"+encodeURIComponent(id)+"/audit-report");
+  },
   async getAgentControl(): Promise<Record<string, unknown>> {
     if (USE_MOCKS) return {default_autonomy_level: "L1", kill_switch_active: false};
     return requestJson("/agent/control");

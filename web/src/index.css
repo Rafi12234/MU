@@ -89,3 +89,11 @@
   body { margin: 0; background: var(--background); color: var(--foreground); }
   :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 }
+
+@media print {
+  body:has(.audit-print) aside, body:has(.audit-print) header,
+  body:has(.audit-print) main > [role="status"], body:has(.audit-print) main > [role="alert"] { display: none !important; }
+  body:has(.audit-print) { background: white !important; color: black !important; }
+  .audit-print { color: black !important; background: white !important; }
+  .audit-print pre { white-space: pre-wrap; overflow-wrap: anywhere; color: black !important; }
+}

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useTheme } from "./theme-provider";
 import { NavLink } from "react-router-dom";
 import {
@@ -15,7 +16,7 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import type { AutonomyLevel, Role } from "@/lib/contracts";
-import { USE_MOCKS } from "@/lib/api-client";
+import { apiClient, USE_MOCKS } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -64,7 +65,10 @@ export function AppShell({
   killSwitchActive = false,
   degradedReason = null,
 }: AppShellProps) {
-  const { role, actorId, switching, error, switchRole } = useAuth();
+  const { role, actorId, switching, error, switchRole, token } = useAuth();
+  const control = useQuery({queryKey:["agent-control",token],queryFn:apiClient.getAgentControl,enabled:!USE_MOCKS&&!!token,refetchInterval:5000});
+  const active = !USE_MOCKS && !control.isError && control.data?.kill_switch_active === true;
+  const known = !USE_MOCKS && !control.isError && !!control.data;
   const { theme, setTheme } = useTheme();
 
   return (
@@ -104,10 +108,10 @@ export function AppShell({
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-6 py-3">
           <div className="flex items-center gap-2">
             <Badge variant="outline" data-testid="autonomy-badge">
-              Autonomy: {USE_MOCKS ? autonomyLevel : "Not connected"}
+              Autonomy: {USE_MOCKS ? autonomyLevel : known ? (active ? "L0" : String(control.data?.default_autonomy_level)) : "Unknown"}
             </Badge>
-            <Badge variant={killSwitchActive ? "destructive" : "secondary"}>
-              {USE_MOCKS ? (killSwitchActive ? "KILL SWITCH ACTIVE (L0)" : "Kill Switch: Demo") : "Kill Switch: Unknown"}
+            <Badge variant={killSwitchActive || active ? "destructive" : "secondary"}>
+              {USE_MOCKS ? (killSwitchActive ? "KILL SWITCH ACTIVE (L0)" : "Kill Switch: Demo") : known ? (active ? "KILL SWITCH ACTIVE (L0)" : "Kill Switch: Off") : "Kill Switch: Unknown"}
             </Badge>
           </div>
 

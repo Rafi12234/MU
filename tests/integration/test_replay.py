@@ -38,6 +38,14 @@ def test_replay_and_control(monkeypatch: pytest.MonkeyPatch) -> None:
                                json={"actor": "platform-demo"})
         assert analyzed.status_code == 200, analyzed.text
         assert analyzed.json()["status"] == "NEEDS_REVIEW"
+        report = client.get(f"/incidents/{inc}/audit-report", headers=headers)
+        assert report.status_code == 200, report.text
+        assert report.json()["sections"]["incident"]["id"] == inc
+        assert report.json()["sections"]["timeline"]
+        viewer = client.post("/auth/switch-role", json={"role": "viewer"}).json()["token"]
+        assert client.get(f"/incidents/{inc}/audit-report", headers={
+            "Authorization": "Bearer " + viewer,
+        }).status_code == 403
         before = client.get("/agent/control", headers=headers).json()
         changed = client.put("/agent/control", headers=headers, json={
             "actor": "platform-demo", "version": before["version"],
