@@ -1,0 +1,3 @@
+# B03 — blast radius and severity
+
+Adapted from reference dev commit d007dae97530b60ffc41e9258743848d2307d626. Directed topology traversal and exact identity resolution, retry amplification and explicit severity reasoning, dynamic candidate grouping of alert storms. Correlation groups are hypotheses until supported by actual evidence in B08/B09; topology alone does not establish root cause. The compact fixture path treats first attempts as the edge count when no shared identity is present, and distinguishes zero failed counters from retries. Request observations take precedence over missing metric counts. Test coverage includes D, E, N, O and service identity. Full scenario integration and actual evidence attribution remain T02/B08/B09. No write or database operation.
