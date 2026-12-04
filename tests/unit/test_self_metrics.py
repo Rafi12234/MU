@@ -1,7 +1,6 @@
-from fastapi.testclient import TestClient
-
 from app.api.main import create_app
 from app.worker.observer import rules_states
+from fastapi.testclient import TestClient
 
 
 def test_metrics_no_sensitive_labels() -> None:

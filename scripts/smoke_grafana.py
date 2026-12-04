@@ -1,6 +1,5 @@
 """Provisioned Grafana smoke against the real Compose telemetry stack."""
 import httpx
-
 from scripts.smoke_telemetry import wait_for
 
 
