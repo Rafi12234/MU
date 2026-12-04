@@ -122,6 +122,7 @@ def test_scenario_e_f_g_h_invariants(
     load_corrected_scenario: Callable[[str, str], ScenarioBundle],
 ) -> None:
     """Verify E (SEV-2 pod), F (human recency), G (self-heal conflict), and H (closure guard)."""
+    from app.core.domain.errors import VerificationRequiredError
     from app.core.domain.state_machine import IncidentStateMachine, TransitionContext
     from app.core.policies.safety_chain import ControllerState, SafetyChain, SafetyContext
     from app.core.policies.severity import PodStatus, assign_severity
@@ -228,12 +229,12 @@ def test_scenario_e_f_g_h_invariants(
         TransitionContext(actor="sre-demo", reason="Downstream completely down"),
     )
     assert esc.new_status == IncidentStatus.ESCALATED
-    with pytest.raises(Exception) as exc_info:
+    with pytest.raises(VerificationRequiredError) as exc_info:
         IncidentStateMachine.transition(
             replace(inc, status=IncidentStatus.VERIFYING),
             IncidentStatus.RESOLVED,
             TransitionContext(
-                actor="sre-demo", reason="Close without verification", has_verification=False
+                actor="sre-demo", reason="Close without verification", verified_recovery=False
             ),
         )
     err_str = str(exc_info.value)
