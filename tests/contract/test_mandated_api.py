@@ -7,7 +7,6 @@ from typing import Any
 import pytest
 from app.api.main import app
 from app.core.domain.enums import ErrorCode, Role
-from fastapi.routing import APIRoute
 
 MANDATED_ROUTES: tuple[tuple[str, str], ...] = (
     ("GET", "/services"),
@@ -45,13 +44,12 @@ def test_mandated_14_routes_and_worked_payloads_match_spec(
     assert len(ErrorCode) == 9
 
 
-def test_all_14_mandated_endpoints_live_happy_paths() -> None:
-    """Unskipped in B06/B10: verify all 14 mandated endpoints mounted verbatim at /."""
+def test_all_14_mandated_endpoints_in_openapi() -> None:
+    """Check the public OpenAPI inventory, including lazily mounted routers."""
     mounted = {
-        (method, route.path)
-        for route in app.routes
-        if isinstance(route, APIRoute)
-        for method in route.methods
+        (method.upper(), path)
+        for path, operations in app.openapi()["paths"].items()
+        for method in operations
     }
     assert set(MANDATED_ROUTES) <= mounted
 
