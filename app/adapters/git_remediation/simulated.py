@@ -28,9 +28,14 @@ class SimulatedCluster:
 
     def _load(self) -> dict[str, Any]:
         data = json.loads(self.path.read_text(encoding="utf-8"))
-        if data.get("mode") != "fixture":
+        if (
+            not isinstance(data, dict)
+            or data.get("mode") != "fixture"
+            or not isinstance(data.get("fields"), dict)
+            or not isinstance(data.get("operations"), dict)
+        ):
             raise ValueError("Only fixture simulator supported")
-        return data
+        return dict(data)
 
     def _key(self, action: RemediationAction) -> str:
         if action.action != "roll_back" or not action.idempotency_key:
