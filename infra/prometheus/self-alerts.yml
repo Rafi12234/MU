@@ -1,0 +1,15 @@
+groups:
+  - name: mu-platform
+    rules:
+      - alert: MuApiBurn
+        expr: (sum(rate(mu_api_errors_total[5m])) / sum(rate(mu_api_requests_total[5m])) > 0.0144) and (sum(rate(mu_api_errors_total[1h])) / sum(rate(mu_api_requests_total[1h])) > 0.0144) and (sum(increase(mu_api_requests_total[5m])) >= 10)
+        annotations:
+          summary: "API availability burn exceeds 14.4x budget (99.9% SLO)"
+      - alert: MuWorkerStall
+        expr: (mu_worker_alive == 0) or (mu_queue_age > 60) or (mu_db_up == 0) or (up{job="mu-observer"} == 0)
+        annotations:
+          summary: "Worker heartbeat absent, queue stale or observer unavailable"
+      - alert: MuSelfHealConflict
+        expr: mu_self_heal_conflicts > 0
+        annotations:
+          summary: "Unresolved self-heal ownership conflict"

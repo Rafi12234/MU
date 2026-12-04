@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.adapters.storage.postgres import Database
+from app.adapters.telemetry.self_metrics import install_metrics
 from app.api.auth import router as auth_router
 from app.api.dependencies import AppState
 from app.api.routes.commands import router as command_router
@@ -33,6 +34,7 @@ def create_app(db: Database | None = None) -> FastAPI:
         allow_headers=["Authorization", "Content-Type"],
     )
     install_error_handlers(app)
+    install_metrics(app)
     app.include_router(health_router)
     app.include_router(auth_router)
     app.include_router(read_router)

@@ -30,7 +30,7 @@ Start from step 1 in a fresh repo; a task is done only with its required tests a
 | 18 | B09 | C | P0 | B04, B07; H01 gate | Implement four-source change adapters and isolated Git PR/CI/sync Saga adapters. | Field-level revert, conflict/refusal, compensation and sync tests. |
 | 19 | B10 | A | P0 | B02, B04, B06, B09 | Implement durable worker, action/approval/verification/closure commands, idempotency and reconciliation. | One external effect, precise approvals, measured recovery and human closure. |
 | 20 | B11 | B | P0 | B02, B08 | Implement correction reuse, calibration and post-incident review. | Recorded feedback changes later decision; denominators and evidence. |
-| 21 | B12 | C | P0 | B06, B07, B10 | Instrument own platform; heartbeat, dead-man switch and three alerts. | Actual alerts fire and clear; degraded mode. |
+| 21 | B12 | C | P0 | B06, B07, B10 | Instrument own platform; heartbeat, dead-man switch, three alerts and provision Grafana with Prometheus/Loki/Tempo. | Actual alerts fire and clear; degraded mode; Grafana data sources and dashboard. |
 | 22 | B14 | B | P0 | B08, B10, B11, B12 | Wire composition root, live/fixture adapters, replay and agent controls. | Complete end-to-end backend; kill switch, L0–L3, adapter switch. |
 | 23 | F02 | D | P0 | F01b; B01/B03/B06 contracts | Operations overview, SLO edit, paired burn/exclusions, dependency map. | Actual numbers and impact; configurable objective. |
 | 24 | F03 | D | P0 | F01b; B08/B09 contracts | Incident details, evidence links, exact diffs, four sources and review/override. | Operator can inspect and correct attribution. |

@@ -97,7 +97,7 @@ service:
       level: info
   pipelines:
     metrics:
-      receivers: [otlp, prometheus]
+      receivers: [otlp]
       processors: [memory_limiter, resource, transform/semconv, batch]
       exporters: [prometheusremotewrite, prometheus]
     logs:

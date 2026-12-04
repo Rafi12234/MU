@@ -1,0 +1,9 @@
+apiVersion: 1
+providers:
+  - name: MU
+    type: file
+    folder: CHA-BAGAN OPS AI
+    disableDeletion: true
+    editable: false
+    options:
+      path: /var/lib/grafana/dashboards

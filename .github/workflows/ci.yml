@@ -39,8 +39,10 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - run: uv python install 3.12
       - run: uv sync --extra dev --frozen
-      - run: docker compose -f infra/compose/docker-compose.yml up -d collector metrics logs traces
+      - run: docker compose -f infra/compose/docker-compose.yml up -d collector metrics logs traces grafana
       - run: uv run python scripts/smoke_telemetry.py
+      - run: uv run python -m scripts.smoke_grafana
+      - run: docker compose -f infra/compose/docker-compose.yml exec -T metrics promtool check rules /etc/prometheus/self-alerts.yml
       - if: failure()
         run: docker compose -f infra/compose/docker-compose.yml logs --tail=80
       - if: always()
@@ -73,6 +75,6 @@ jobs:
       - run: uv run python -m app.adapters.storage.schema_check
       - run: uv run python -m app.adapters.storage.seed
       - run: uv run python -m app.adapters.storage.seed
-      - run: uv run pytest -q tests/integration/test_postgres_audit_outbox.py tests/integration/test_api.py tests/integration/test_recovery_worker.py
+      - run: uv run pytest -q tests/integration/test_postgres_audit_outbox.py tests/integration/test_api.py tests/integration/test_recovery_worker.py tests/integration/test_observer.py
 
       - run: uv run python scripts/smoke_api_lb.py

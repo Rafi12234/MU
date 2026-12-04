@@ -8,9 +8,19 @@ storage:
   exemplars:
     max_exemplars: 100000
 
+rule_files:
+  - /etc/prometheus/self-alerts.yml
+
 scrape_configs:
   - job_name: "prometheus"
     static_configs:
       - targets: ["localhost:9090"]
 
   # Collector metrics arrive through remote write only, avoiding duplicate ingestion.
+
+  - job_name: "mu-api"
+    static_configs:
+      - targets: ["api-1:8000", "api-2:8000"]
+  - job_name: "mu-observer"
+    static_configs:
+      - targets: ["observer:8000"]

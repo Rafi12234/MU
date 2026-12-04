@@ -56,6 +56,7 @@ services:
       - "--web.enable-remote-write-receiver"
     volumes:
       - ../prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../prometheus/self-alerts.yml:/etc/prometheus/self-alerts.yml:ro
       - promdata:/prometheus
     ports:
       - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
@@ -76,7 +77,45 @@ services:
     ports:
       - "127.0.0.1:${TEMPO_PORT:-3200}:3200"
 
+  worker:
+    build:
+      context: ../..
+      dockerfile: infra/compose/Dockerfile.api
+    command: ["/srv/app/.venv/bin/python", "-m", "app.worker.runner"]
+    environment:
+      POSTGRES_URL: ${POSTGRES_URL:-}
+      SIMULATED_CLUSTER_PATH: ${SIMULATED_CLUSTER_PATH:-}
+    volumes:
+      - workerstate:/srv/state
+  observer:
+    build:
+      context: ../..
+      dockerfile: infra/compose/Dockerfile.api
+    command: ["/srv/app/.venv/bin/uvicorn", "app.worker.observer:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      POSTGRES_URL: ${POSTGRES_URL:-}
+      PROMETHEUS_URL: http://metrics:9090
+  grafana:
+    image: grafana/grafana:12.1.1
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-local-demo-change-me}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ../grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafanadata:/var/lib/grafana
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    depends_on:
+      - metrics
+      - logs
+      - traces
+
 volumes:
+  workerstate:
+  grafanadata:
   promdata:
   lokidata:
   tempodata:
