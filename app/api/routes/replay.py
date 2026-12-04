@@ -38,7 +38,7 @@ router = APIRouter()
 
 
 class ReplayInput(Command):
-    scenario: str = Field(pattern="^[A-P]$")
+    scenario: str = Field(min_length=1, max_length=64, pattern="^(?:[A-P]|variant-[a-z0-9-]+)$")
     run_id: str = Field(min_length=1, max_length=80, pattern="^[A-Za-z0-9_-]+$")
     telemetry: Literal["fixture", "live"] = "fixture"
 

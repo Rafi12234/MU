@@ -34,6 +34,14 @@ def test_replay_and_control(monkeypatch: pytest.MonkeyPatch) -> None:
         assert not again.json()["created"]
         assert again.json()["incident_ids"] == result["incident_ids"]
         inc = result["incident_ids"][0]
+        inbox = client.get("/notifications", headers=headers)
+        assert inbox.status_code == 200, inbox.text
+        detected = [n for n in inbox.json() if n["entity_id"] == inc
+                    and n["kind"] == "incident_detected"]
+        assert len(detected) == 1
+        catalog = client.get("/scenarios", headers=headers).json()
+        assert "variant-http2" in catalog["scenarios"]
+        assert catalog["quarantined"] == ["Q", "R"]
         analyzed = client.post(f"/incidents/{inc}/analyze", headers=headers,
                                json={"actor": "platform-demo"})
         assert analyzed.status_code == 200, analyzed.text

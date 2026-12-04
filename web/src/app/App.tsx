@@ -4,7 +4,7 @@ import { IncidentsPage } from "@/features/incidents/IncidentsPage";
 import { RecoveryPage } from "@/features/recovery/RecoveryPage";
 import { AgentControl, PlatformHealth, LearningAudit } from "@/features/operations/OperationsPages";
 import { AppShell } from "./AppShell";
-import { PlaceholderPage } from "@/features/overview/PlaceholderPage";
+import { ScenarioLab, NotificationsPage, ExtensionsPage } from "@/features/scenario/ScenarioPages";
 
 export function App() {
   return (
@@ -19,35 +19,11 @@ export function App() {
         <Route path="/agent" element={<AgentControl />} />
         <Route path="/verification" element={<RecoveryPage verification />} />
         <Route path="/verification/:id" element={<RecoveryPage verification />} />
-        <Route
-          path="/scenario-lab"
-          element={
-            <PlaceholderPage
-              title="Scenario Lab"
-              description="Replay Scenarios A-R and advanced variants."
-            />
-          }
-        />
+        <Route path="/scenario-lab" element={<ScenarioLab />} />
         <Route path="/health" element={<PlatformHealth />} />
         <Route path="/learning-audit" element={<LearningAudit />} />
-        <Route
-          path="/notifications"
-          element={
-            <PlaceholderPage
-              title="Notifications"
-              description="In-app transactional outbox notifications and P2 Telegram test trigger."
-            />
-          }
-        />
-        <Route
-          path="/extensions"
-          element={
-            <PlaceholderPage
-              title="Extensions (E01-E05)"
-              description="Digital Twin, Checkpoints, RL, Federated Learning, and Besu QBFT."
-            />
-          }
-        />
+        <Route path="/notifications" element={<NotificationsPage />} />
+        <Route path="/extensions" element={<ExtensionsPage />} />
       </Routes>
     </AppShell>
   );

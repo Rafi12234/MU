@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select, text
 from sqlalchemy.engine import Connection
 
+from app.adapters.notifications.inapp import record_inapp
 from app.adapters.storage.audit_store import AuditStore
 from app.adapters.storage.privacy_sanitizer import Denied, sanitize_for_purpose
 from app.adapters.storage.repositories import Repositories
@@ -74,6 +75,7 @@ def event_on(
         after_value=encoded(after),
     )
     AuditStore.append_on(conn, (event,), stream_seq)
+    record_inapp(conn, event_id, event_type)
     return event_id
 
 

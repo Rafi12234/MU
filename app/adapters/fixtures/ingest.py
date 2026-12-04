@@ -20,12 +20,17 @@ ROOT = Path(__file__).resolve().parents[3] / "fixtures"
 SCENARIOS = {
     **{c: f"corrected/scenario-{c}.compact.json" for c in "ABCDEFGH"},
     **{c: f"advanced/scenario-{c}.json" for c in "IJKLMNOP"},
+    **{f"variant-{name}": f"advanced/variants/{name}.json" for name in (
+        "ambient-waypoint", "authorship-ambiguity", "gitops-flux-slow",
+        "gitops-revert-conflict", "gitops-sync-window", "http2", "latency-queueing",
+        "outlier-full", "outlier-partial", "stats-missing",
+    )},
 }
 
 
 def load_pinned(case: str, run_id: str) -> tuple[ScenarioBundle, dict[str, Any]]:
     if case not in SCENARIOS:
-        raise InvalidInputError("Unsupported scenario", "Select A-P; Q/R use isolated fault tests")
+        raise InvalidInputError("Unsupported scenario", "Select A-P or a pinned advanced variant; Q/R use isolated fault tests")
     relative = SCENARIOS[case]
     path = ROOT / "official" / relative
     manifest = json.loads((ROOT / "PINNED_TREE.json").read_text())

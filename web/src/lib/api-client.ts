@@ -49,7 +49,7 @@ export class ApiError extends Error {
 }
 
 const metaEnv = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
-export const USE_MOCKS = (metaEnv.VITE_USE_MOCKS ?? "true") === "true";
+export const USE_MOCKS = (metaEnv.VITE_USE_MOCKS ?? "false") === "true";
 const BASE_URL = (metaEnv.VITE_API_BASE_URL ?? "http://localhost:8000").replace(/\/$/, "");
 
 let activeToken: string | null = null;
@@ -218,6 +218,18 @@ export const apiClient = {
     });
   },
 
+  async getScenarios(): Promise<{scenarios:string[];quarantined:string[]}> {
+    if(USE_MOCKS) throw new Error("Scenarios require connected API");
+    return requestJson("/scenarios");
+  },
+  async replayScenario(payload:{actor:string;scenario:string;run_id:string;telemetry:"fixture"|"live"}): Promise<{run_id:string;created:boolean;incident_ids:string[];mode:string;telemetry_replay:unknown;unknown_ids:string[]}> {
+    if(USE_MOCKS) throw new Error("Replay requires connected API");
+    return requestJson("/replay",{method:"POST",body:JSON.stringify(payload)});
+  },
+  async getNotifications():Promise<Array<Record<string,unknown>>> {
+    if(USE_MOCKS) throw new Error("Notifications require connected API");
+    return requestJson("/notifications");
+  },
   async getRuns(): Promise<Array<Record<string, unknown>>> {
     if (USE_MOCKS) return [];
     return requestJson("/runs");

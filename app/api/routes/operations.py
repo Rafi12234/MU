@@ -135,3 +135,15 @@ def audit_report(id: str, principal: CurrentPrincipal, app: State) -> dict[str, 
             "No blockchain attestation. Missing records are not proof of success.",
         ],
     }
+
+
+@router.get("/notifications")
+def notifications(principal: CurrentPrincipal, app: State) -> list[dict[str, Any]]:
+    principal.require("read")
+    with app.database().engine.connect() as conn:
+        return [dict(row) for row in conn.execute(text("""
+            SELECT n.id,n.event_id,n.kind,n.state,n.channel,n.created_at,e.entity_id
+            FROM notifications n LEFT JOIN domain_events e ON e.id=n.event_id
+            WHERE n.channel='inapp' AND n.recipient_alias=:actor
+            ORDER BY n.created_at DESC,n.id DESC LIMIT 200
+        """), {"actor": principal.actor_id}).mappings()]
