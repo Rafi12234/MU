@@ -18,6 +18,7 @@ import type {
   Role,
   ServiceDto,
   SloDto,
+  SloEditDto,
   SubmitApprovalRequestDto,
   SubmitApprovalResponseDto,
   SubmitAttributionRequestDto,
@@ -123,6 +124,13 @@ export const apiClient = {
   async getSlo(): Promise<SloDto[]> {
     if (USE_MOCKS) return MOCK_SLOS;
     return requestJson<SloDto[]>("/slo");
+  },
+
+  async updateSlo(service: string, payload: SloEditDto): Promise<SloDto> {
+    if (USE_MOCKS) throw new Error("Configuration changes require a connected API");
+    return requestJson<SloDto>(`/slo/${encodeURIComponent(service)}`, {
+      method: "PUT", body: JSON.stringify(payload),
+    });
   },
 
   async getObservations(params?: ObservationsQueryParams): Promise<ObservationsDto> {

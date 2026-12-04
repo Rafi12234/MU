@@ -100,7 +100,7 @@ export function AppShell({
         </nav>
       </aside>
 
-      <div className="flex flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-6 py-3">
           <div className="flex items-center gap-2">
             <Badge variant="outline" data-testid="autonomy-badge">
@@ -135,7 +135,7 @@ export function AppShell({
 
         <main className="flex-1 space-y-4 p-6">
           <div role="status" className="rounded-md border border-border bg-muted p-3 text-sm">
-            {USE_MOCKS ? "DEMO MODE — synthetic data; no live remediation." : "LIVE MODE — feature panels are not connected yet."}
+            {USE_MOCKS ? "DEMO MODE — synthetic data; no live remediation." : "CONNECTED API MODE — operational data; fixture recovery is explicitly simulated."}
           </div>
           {error ? <DegradedBanner reason={error} /> : null}
           {degradedReason ? <DegradedBanner reason={degradedReason} /> : null}

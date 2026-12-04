@@ -1,4 +1,5 @@
 import { Route, Routes } from "react-router-dom";
+import { OperationsOverview, ServiceMap } from "@/features/overview/OperationsOverview";
 import { AppShell } from "./AppShell";
 import { PlaceholderPage } from "@/features/overview/PlaceholderPage";
 
@@ -6,24 +7,8 @@ export function App() {
   return (
     <AppShell>
       <Routes>
-        <Route
-          path="/"
-          element={
-            <PlaceholderPage
-              title="Operations Overview"
-              description="SLI/SLO, counterfactuals, 4 paired burn tiers, and live SLO configuration."
-            />
-          }
-        />
-        <Route
-          path="/topology"
-          element={
-            <PlaceholderPage
-              title="Service Dependency Map"
-              description="Kolapata Pay directed topology and blast-radius explorer."
-            />
-          }
-        />
+        <Route path="/" element={<OperationsOverview />} />
+        <Route path="/topology" element={<ServiceMap />} />
         <Route
           path="/incidents"
           element={

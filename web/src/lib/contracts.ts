@@ -119,9 +119,28 @@ export interface SloEvaluationDto {
   tier_evaluations: TierEvaluationDto[];
   coverage: string;
   low_traffic_triggered: boolean;
+  raw_error_rate?: string | null;
+  eligible_error_rate?: string | null;
+  budget_basis?: string;
+  run_id?: string;
+  overlap_matrix?: Record<string, number>;
+  canary_error_rate?: string | null;
+  shed_rate?: string | null;
+  assumptions?: string[];
+}
+
+export interface SloEditDto {
+  objective: string;
+  window_days: number;
+  latency_target_ms: number;
+  low_traffic_min_requests: number;
+  strategy: BudgetingStrategy;
+  config_version: number;
+  exclusions: Record<string, boolean>;
 }
 
 export interface SloDto {
+  config_version?: number;
   id: string;
   service: string;
   objective: string;
