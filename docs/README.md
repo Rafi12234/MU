@@ -12,3 +12,7 @@ Source provenance: user-supplied 45-page CHA-BAGAN_OPS_AI_Clean.pdf and revision
 ## Implemented core architecture (R01)
 
 See [actual C4 context/container diagrams and five ADRs](implementation/R01.md), [acceptance matrix scope](implementation/T02.md), and [chaos test scope](implementation/T03.md). These documents distinguish the current deployment from future design and outstanding acceptance gaps.
+
+## R02 — technical and security assessment
+
+See [technical documentation](TECHNICAL_DOCUMENTATION.md) and [security self-assessment](SECURITY_SELF_ASSESSMENT.md) for the verified R01 baseline, CI evidence, and outstanding core acceptance gate. The five extensions remain disabled.
