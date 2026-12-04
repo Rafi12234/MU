@@ -138,7 +138,10 @@ def validate_tool_call(
     """Reject unknown/shell/cluster-write tools or write tools missing dry-run/idempotency."""
     if tool_name == "simulate_plan" and not twin_enabled:
         return ToolGuardrailResult(False, tool_name, "Digital Twin is disabled.")
-    if tool_name not in allowed_tools or tool_name not in (DEFAULT_ALLOWED_TOOLS | {"simulate_plan"}):
+    if (
+        tool_name not in allowed_tools
+        or tool_name not in (DEFAULT_ALLOWED_TOOLS | {"simulate_plan"})
+    ):
         return ToolGuardrailResult(
             allowed=False,
             tool_name=tool_name,
