@@ -237,8 +237,7 @@ def test_scenario_e_f_g_h_invariants(
                 actor="sre-demo", reason="Close without verification", verified_recovery=False
             ),
         )
-    err_str = str(exc_info.value)
-    assert "VERIFICATION_REQUIRED" in err_str or "verification" in err_str.lower()
+    assert exc_info.value.code == ErrorCode.VERIFICATION_REQUIRED
 
 
 @pytest.mark.skipif(find_spec("app.core.stages.observe") is None, reason="pending B01")
