@@ -11,8 +11,9 @@ import { cn } from "@/lib/utils";
 export function Select({ className, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
   return (
     <select
+      data-slot="select-trigger"
       className={cn(
-        "h-9 rounded-md border border-input bg-background px-3 py-1 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring",
+        "h-8 rounded-lg border border-input bg-background px-2.5 py-1 text-sm text-foreground transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30",
         className,
       )}
       {...props}
@@ -68,8 +69,9 @@ export function Tabs({ children, className }: { children: ReactNode; className?:
 export function TabsList({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
+      data-slot="tabs-list"
       className={cn(
-        "inline-flex h-9 items-center justify-start rounded-md bg-muted p-1 text-muted-foreground",
+        "inline-flex h-8 items-center justify-start rounded-lg bg-muted p-[3px] text-muted-foreground",
         className,
       )}
       {...props}
@@ -85,9 +87,10 @@ export function TabsTrigger({
   return (
     <button
       type="button"
+      data-slot="tabs-trigger"
       className={cn(
-        "inline-flex items-center justify-center rounded-sm px-3 py-1 text-xs font-medium transition-all",
-        active ? "bg-background text-foreground shadow-sm" : "hover:text-foreground",
+        "inline-flex h-[calc(100%-1px)] items-center justify-center gap-1.5 rounded-md border border-transparent px-2 py-0.5 text-sm font-medium whitespace-nowrap transition-all",
+        active ? "bg-background text-foreground shadow-sm" : "text-foreground/60 hover:text-foreground",
         className,
       )}
       {...props}

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useTheme } from "./theme-provider";
-import { NavLink } from "react-router-dom";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   Activity,
   Bell,
@@ -11,6 +11,7 @@ import {
   FileSearch,
   FlaskConical,
   HeartPulse,
+  LayoutDashboard,
   Network,
   ShieldAlert,
 } from "lucide-react";
@@ -19,6 +20,7 @@ import { USE_MOCKS } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Select, Separator } from "@/components/ui/primitives";
 import { DegradedBanner } from "@/components/StateViews";
 
@@ -30,6 +32,7 @@ export interface NavItem {
 
 export const NAV_ITEMS: NavItem[] = [
   { to: "/", label: "Overview", icon: Activity },
+  { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { to: "/topology", label: "Service Map", icon: Network },
   { to: "/incidents", label: "Incidents", icon: ShieldAlert },
   { to: "/plans", label: "Plans & Approvals", icon: ClipboardCheck },
@@ -66,6 +69,8 @@ export function AppShell({
 }: AppShellProps) {
   const { role, actorId, switching, error, switchRole } = useAuth();
   const { theme, setTheme } = useTheme();
+  const navigate = useNavigate();
+  const location = useLocation();
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
@@ -111,8 +116,25 @@ export function AppShell({
             </Badge>
           </div>
 
-          <div className="flex items-center gap-3">
-            <button type="button" className="rounded-md border border-border px-3 py-2 text-sm" aria-label="Toggle color theme" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>{theme === "dark" ? "Light mode" : "Dark mode"}</button>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => navigate("/dashboard")}
+            >
+              <LayoutDashboard />
+              Go to Dashboard
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-label="Toggle color theme"
+              onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+            >
+              {theme === "dark" ? "Light mode" : "Dark mode"}
+            </Button>
             <Badge variant="secondary" data-testid="active-role-badge">
               {actorId} ({role})
             </Badge>
@@ -139,7 +161,9 @@ export function AppShell({
           </div>
           {error ? <DegradedBanner reason={error} /> : null}
           {degradedReason ? <DegradedBanner reason={degradedReason} /> : null}
-          {children}
+          <div key={location.pathname} className="page-enter space-y-4">
+            {children}
+          </div>
         </main>
       </div>
     </div>

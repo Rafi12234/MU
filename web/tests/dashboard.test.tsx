@@ -1,0 +1,27 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, test } from "vitest";
+import { App } from "@/app/App";
+import { AppProviders } from "@/app/providers";
+
+afterEach(cleanup);
+
+test("navigates to minimal dashboard via button and returns to overview", async () => {
+  render(
+    <AppProviders>
+      <App />
+    </AppProviders>,
+  );
+
+  const dashboardBtn = screen.getByRole("button", { name: /Go to Dashboard/i });
+  fireEvent.click(dashboardBtn);
+
+  expect(await screen.findByText(/Autonomous SRE & incident resilience platform/i)).toBeInTheDocument();
+  expect(screen.getByText("Observed Telemetry")).toBeInTheDocument();
+  expect(screen.getByText("Incident Attribution")).toBeInTheDocument();
+  expect(screen.getByText("Bounded Autonomy")).toBeInTheDocument();
+
+  const overviewBtn = screen.getByRole("button", { name: /Open Operations Overview/i });
+  fireEvent.click(overviewBtn);
+
+  expect(await screen.findByText("Operations Overview")).toBeInTheDocument();
+});

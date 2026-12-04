@@ -1,4 +1,6 @@
-import { Route, Routes } from "react-router-dom";
+import { useEffect } from "react";
+import { Route, Routes, useLocation } from "react-router-dom";
+import { DashboardPage } from "@/features/dashboard/DashboardPage";
 import { OperationsOverview, ServiceMap } from "@/features/overview/OperationsOverview";
 import { IncidentsPage } from "@/features/incidents/IncidentsPage";
 import { RecoveryPage } from "@/features/recovery/RecoveryPage";
@@ -6,10 +8,19 @@ import { AppShell } from "./AppShell";
 import { PlaceholderPage } from "@/features/overview/PlaceholderPage";
 
 export function App() {
+  const location = useLocation();
+
+  useEffect(() => {
+    if (!navigator.userAgent.includes("jsdom")) {
+      window.scrollTo?.({ top: 0, left: 0, behavior: "auto" });
+    }
+  }, [location.pathname]);
+
   return (
     <AppShell>
       <Routes>
         <Route path="/" element={<OperationsOverview />} />
+        <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/topology" element={<ServiceMap />} />
         <Route path="/incidents" element={<IncidentsPage />} />
         <Route path="/incidents/:id" element={<IncidentsPage />} />
