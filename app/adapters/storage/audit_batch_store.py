@@ -4,11 +4,11 @@ from __future__ import annotations
 import os
 from typing import Any
 
+from extensions.ledger.commitments import Batch, build_batch, verify_batch
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
 from app.adapters.storage.crypto import EncryptedPayload, PayloadCipher, associated_data
-from extensions.ledger.commitments import Batch, build_batch, verify_batch
 
 
 def prepare_on(conn: Connection, cipher: PayloadCipher, *, chain_id: int,
