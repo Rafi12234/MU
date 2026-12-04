@@ -44,7 +44,7 @@ def observed_context(
     """Only persisted run-scoped linked rows; no raw messages, trace IDs or merchant data."""
     evidence: list[dict[str, Any]] = []
     for kind, table_name, limit in (
-        ("log", "log_lines", 7), ("span", "trace_spans", 6), ("metric", "metric_series", 7),
+        ("log", "log_lines", 4), ("span", "trace_spans", 4), ("metric", "metric_series", 4),
     ):
         ids = [link["observation_id"] for link in links if link["observation_kind"] == kind]
         if not ids:
@@ -71,10 +71,12 @@ def observed_context(
                 status = str(attrs.get("otel_status", ""))
                 code = row["status_code"]
                 if not (status in {"ERROR", "STATUS_CODE_ERROR"}
-                        or isinstance(code, int) and code >= 400):
+                        or (isinstance(code, int) and code >= 400)):
                     continue
                 service = str(row["service"])
                 label = str(attrs.get("operation", ""))[:100]
+                if not re.fullmatch(r"[A-Za-z0-9_. /:-]{1,100}", label):
+                    label = "[operation withheld]"
                 item = {"id": row["id"], "kind": kind, "service": service,
                         "operation": label, "http_status": code, "span_status": status,
                         "duration_ms": round(float(row["duration_ns"]) / 1_000_000, 2),

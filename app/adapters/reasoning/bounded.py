@@ -216,7 +216,8 @@ class BoundedReasoning:
             }:
                 candidate = candidates.get(output["candidate_id"])
                 cited = output["evidence_ids"]
-                if not candidate or not cited:
+                if (not candidate or not cited
+                        or not set(cited) - {candidate["candidate_id"], candidate["change_event"]}):
                     return review("Invalid candidate or evidence", steps=tuple(steps))
                 if (
                     candidate.get("corroborated") is not True

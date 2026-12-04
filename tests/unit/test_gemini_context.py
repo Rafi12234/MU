@@ -1,5 +1,4 @@
 import pytest
-
 from app.adapters.reasoning.context import diff_value, safe_item
 from app.adapters.reasoning.gemini import configured_keys
 

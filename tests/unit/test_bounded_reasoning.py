@@ -72,3 +72,17 @@ async def test_no_uncorroborated_attribution() -> None:
     })
     context = {**CONTEXT, "candidates": [{**CONTEXT["candidates"][0], "corroborated": False}]}
     assert (await BoundedReasoning(model).step(context, (), {})).needs_review
+
+
+@pytest.mark.asyncio
+async def test_unconfirmed_hypothesis_visible_but_never_attributed() -> None:
+    model = Fake({
+        "kind": "attribution", "candidate_id": "C-1",
+        "evidence_ids": ["E-1"], "reason": "Failed requests followed a resource reduction",
+    })
+    context = {**CONTEXT, "candidates": [{**CONTEXT["candidates"][0], "corroborated": False}]}
+    result = await BoundedReasoning(model).step(context, (), {})
+    assert result.needs_review and result.attribution is None
+    assert "Unconfirmed Gemini hypothesis" in result.narrative
+    assert result.trajectory_steps[-1].tool_args["evidence_ids"] == ["E-1"]
+    assert "Failed requests" in result.trajectory_steps[-1].reasoning_summary

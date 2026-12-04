@@ -196,7 +196,7 @@ async def analyze(id: str, payload: AnalyzeInput, principal: CurrentPrincipal,
         "effective_time": str(rev["effective_at"] or rev["committed_at"]),
         "source_type": rev["source_type"],
         "corroborated": False, "evidence_ids": [],
-    } for rev in revisions[:12] if rev["id"] in linked_revisions]
+    } for rev in revisions[:6] if rev["id"] in linked_revisions]
     candidates = [c for c in candidates if safe_item({
         k: v for k, v in c.items() if k not in {"actor", "previous_value", "current_value"}
     })]
