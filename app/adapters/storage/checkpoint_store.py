@@ -131,7 +131,7 @@ def mark_applied_on(
 def mark_held_on(conn: Connection, identifier: str, *, reason: str) -> None:
     conn.execute(text("""
         UPDATE progress_steps SET status='HELD',outcome=CAST(:outcome AS jsonb)
-        WHERE checkpoint_id=:id AND step_number=1 AND status='PENDING'
+        WHERE checkpoint_id=:id AND status='PENDING'
     """), {"id": identifier, "outcome": json.dumps({"reason": reason})})
 
 
