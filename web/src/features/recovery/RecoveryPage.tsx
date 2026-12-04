@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ExtensionStatus } from "./ExtensionStatus";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { apiClient, USE_MOCKS } from "@/lib/api-client";
@@ -83,6 +84,7 @@ function ExtensionEvidence({incidentId,actions}:{incidentId:string;actions:Row[]
               <pre className="whitespace-pre-wrap break-all text-xs">{JSON.stringify(report[k],null,2)}</pre>
             </div>)}</div>
           </div>)}
+          {q.data.offline_status&&<ExtensionStatus status={q.data.offline_status}/>}
           {q.data.checkpoint_steps.length===0&&<p>No persisted checkpoint steps.</p>}
           {q.data.checkpoint_steps.map(step=><div key={str(step.checkpoint_id)+":"+str(step.step_number)} className="border border-border rounded p-2">
             <b>Step {str(step.step_number)} — {str(step.status)}</b>

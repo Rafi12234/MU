@@ -34,3 +34,27 @@ def load_b15_flags() -> B15Flags:
         return B15Flags(enabled, synthesis, extensions.get("checkpoints_progressive") is True)
     except (OSError, yaml.YAMLError):
         return B15Flags()
+
+
+def offline_feature_flags() -> dict[str, bool]:
+    """Configuration only, not a claim that an offline module is active."""
+    values = {key: False for key in (
+        "rl", "federation", "blockchain_anchors", "blockchain_approval_receipts",
+        "blockchain_model_registry", "telegram",
+    )}
+    path = Path(os.getenv("EXTENSIONS_CONFIG_PATH", "config/extensions.yaml"))
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            return values
+        extensions = data.get("extensions")
+        if isinstance(extensions, dict):
+            for key in values:
+                if key != "telegram":
+                    values[key] = extensions.get(key) is True
+        notifications = data.get("notifications")
+        if isinstance(notifications, dict):
+            values["telegram"] = notifications.get("telegram") is True
+    except (OSError, yaml.YAMLError):
+        pass
+    return values

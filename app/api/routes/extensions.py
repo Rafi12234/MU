@@ -1,6 +1,7 @@
 """Bounded read-only B15 evidence; never returns encrypted checkpoint material."""
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from fastapi import APIRouter
@@ -15,7 +16,7 @@ from app.api.auth import CurrentPrincipal
 from app.api.routes.commands import Command, locked, require_actor
 from app.api.routes.read import State
 from app.core.domain.errors import InvalidInputError
-from app.extension_flags import load_b15_flags
+from app.extension_flags import load_b15_flags, offline_feature_flags
 
 router = APIRouter()
 METRICS = (
@@ -48,6 +49,17 @@ def extension_evidence(id: str, principal: CurrentPrincipal, app: State) -> dict
                    result_reason,created_at
             FROM twin_runs WHERE incident_id=:id ORDER BY created_at DESC,id LIMIT 101
         """), {"id": id}).mappings().all()
+        models = conn.execute(text("""
+            SELECT family,version,status,sha256 FROM model_versions
+            ORDER BY created_at DESC,id LIMIT 101
+        """)).mappings().all()
+        anchors = conn.execute(text("""
+            SELECT DISTINCT b.batch_id,b.status,b.chain_id,b.tx_hash,b.block_number,
+                b.first_seq,b.last_seq,b.verification_status
+            FROM audit_batches b JOIN audit_batch_events m ON m.batch_id=b.batch_id
+            JOIN domain_events e ON e.id=m.event_id WHERE e.entity_id=:id
+            ORDER BY b.first_seq LIMIT 101
+        """), {"id": id}).mappings().all()
         steps = conn.execute(text("""
             SELECT c.id AS checkpoint_id,c.action_id,c.expires_at,s.step_number,s.status,
                    s.hold_seconds
@@ -77,6 +89,23 @@ def extension_evidence(id: str, principal: CurrentPrincipal, app: State) -> dict
         "withheld_reports": min(100, len(reports)) - len(output),
         "checkpoint_steps": [dict(row) for row in steps[:100]],
         "progressive_candidates": partitions,
+        "offline_status": {
+            "configured": offline_feature_flags(),
+            "active_learning_model": False, "automatic_anchor_worker": False,
+            "model_records": [
+                dict(row) for row in models[:100]
+                if row["family"] in {"RL", "FL"}
+                and row["status"] in {"CANDIDATE", "APPROVED", "FROZEN", "RETIRED"}
+                and re.fullmatch(r"[0-9a-fA-F]{64}", row["sha256"])
+            ],
+            "audit_batches": [
+                dict(row) for row in anchors[:100]
+                if re.fullmatch(r"[0-9a-f]{64}", row["batch_id"])
+                and (row["tx_hash"] is None
+                     or re.fullmatch(r"0x[0-9a-fA-F]{64}", row["tx_hash"]))
+            ],
+            "truncated": len(models) > 100 or len(anchors) > 100,
+        },
         "truncated": len(reports) > 100 or len(steps) > 100,
     }
 
