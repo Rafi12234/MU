@@ -15,7 +15,7 @@ _ENCODED_RE = re.compile(r"\b[A-Za-z0-9+/]{80,}={0,2}\b")
 _CARD_RE = re.compile(r"\b(?:\d[ -]*?){13,19}\b")
 _BEARER_RE = re.compile(r"\bBearer\s+[A-Za-z0-9\-._~+/]+=*", re.IGNORECASE)
 _API_KEY_RE = re.compile(
-    r"\b(?:AIza[0-9A-Za-z\-_]{20,}|sk-[0-9A-Za-z]{16,}|ghp_[0-9A-Za-z]{20,})\b"
+    r"\b(?:AQ\.[0-9A-Za-z_-]{20,}|AIza[0-9A-Za-z\-_]{20,}|sk-[0-9A-Za-z]{16,}|ghp_[0-9A-Za-z]{20,})\b"
 )
 _SENSITIVE_KEYS: frozenset[str] = frozenset(
     {"password", "secret", "token", "api_key", "private_key", "authorization", "cookie"}
