@@ -57,6 +57,7 @@ services:
     volumes:
       - ../prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ../prometheus/self-alerts.yml:/etc/prometheus/self-alerts.yml:ro
+      - ../prometheus/self-alert-tests.yml:/etc/prometheus/self-alert-tests.yml:ro
       - promdata:/prometheus
     ports:
       - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"

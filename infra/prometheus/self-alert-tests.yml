@@ -1,0 +1,46 @@
+rule_files:
+  - self-alerts.yml
+evaluation_interval: 15s
+tests:
+  - interval: 15s
+    input_series:
+      - series: 'mu_api_requests_total{instance="api-1"}'
+        values: '0+100x300 30100+100x300'
+      - series: 'mu_api_errors_total{instance="api-1"}'
+        values: '0+10x300 3000+0x300'
+      - series: 'mu_worker_alive'
+        values: '1+0x239 0+0x60 1+0x300'
+      - series: 'mu_queue_age'
+        values: '0+0x600'
+      - series: 'mu_db_up'
+        values: '1+0x600'
+      - series: 'mu_self_heal_conflicts'
+        values: '0+0x239 1+0x60 0+0x300'
+    alert_rule_test:
+      - eval_time: 1h
+        alertname: MuApiBurn
+        exp_alerts:
+          - exp_labels: {}
+            exp_annotations:
+              summary: "API availability burn exceeds 14.4x budget (99.9% SLO)"
+      - eval_time: 1h
+        alertname: MuWorkerStall
+        exp_alerts:
+          - exp_labels: {}
+            exp_annotations:
+              summary: "Worker heartbeat absent, queue stale or observer unavailable"
+      - eval_time: 1h
+        alertname: MuSelfHealConflict
+        exp_alerts:
+          - exp_labels: {}
+            exp_annotations:
+              summary: "Unresolved self-heal ownership conflict"
+      - eval_time: 2h20m
+        alertname: MuApiBurn
+        exp_alerts: []
+      - eval_time: 2h20m
+        alertname: MuWorkerStall
+        exp_alerts: []
+      - eval_time: 2h20m
+        alertname: MuSelfHealConflict
+        exp_alerts: []
