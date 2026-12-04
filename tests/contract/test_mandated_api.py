@@ -45,7 +45,6 @@ def test_mandated_14_routes_and_worked_payloads_match_spec(
     assert len(ErrorCode) == 9
 
 
-@pytest.mark.skip(reason="pending B06/B10")
 def test_all_14_mandated_endpoints_live_happy_paths() -> None:
     """Unskipped in B06/B10: verify all 14 mandated endpoints mounted verbatim at /."""
     mounted = {

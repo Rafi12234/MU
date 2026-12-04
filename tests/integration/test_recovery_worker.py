@@ -1,0 +1,101 @@
+"""Isolated PostgreSQL and file-backed fixture simulator integration."""
+from __future__ import annotations
+
+import os
+import uuid
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+from app.adapters.git_remediation.simulated import SimulatedCluster
+from app.adapters.storage.postgres import Database
+from app.adapters.storage.repositories import Repositories
+from app.api.main import create_app
+from app.worker.runner import Worker
+from fastapi.testclient import TestClient
+from sqlalchemy.engine import make_url
+
+
+def test_approval_queue_effect_and_replay(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    url = os.getenv("POSTGRES_TEST_URL")
+    if not url:
+        pytest.skip("isolated PostgreSQL integration job required")
+    parsed = make_url(url)
+    assert parsed.host in {"localhost", "127.0.0.1", "::1"}
+    assert parsed.database == "cha_bagan_test"
+    db = Database(url)
+    repo = Repositories(db)
+    suffix = uuid.uuid4().hex
+    now = datetime.now(UTC)
+    incident, run, rev = "INC-" + suffix, "RUN-" + suffix, "REV-" + suffix
+    with db.transaction() as conn:
+        repo.insert_on(conn, "fixture_runs", {
+            "run_id": run, "scenario_code": "test", "adapter_mode": "fixture",
+            "window_start": now-timedelta(minutes=5), "window_end": now,
+            "source_digest": "a"*64,
+        })
+        repo.insert_on(conn, "incidents", {
+            "id": incident, "run_id": run, "service_id": "payments-api",
+            "summary": "fixture test", "severity": "SEV-2", "severity_reason": "test",
+            "status": "ATTRIBUTING", "autonomy_level": "L2", "error_budget_remaining": 1,
+        })
+        repo.insert_on(conn, "config_revisions", {
+            "id": rev, "run_id": run, "external_id": rev, "source_type": "git",
+            "repository": "isolated", "path": "deployment.yaml", "object_kind": "Deployment",
+            "object_name": "payments-api", "field": "spec.replicas", "previous_value": "3",
+            "current_value": "1", "commit_sha": "a"*40, "author": "fixture-bot",
+            "service_account": "fixture-bot", "committed_at": now-timedelta(hours=1),
+            "message": "synthetic change",
+        })
+        obs = "OBS-" + suffix
+        repo.insert_on(conn, "request_observations", {
+            "id": obs, "run_id": run, "raw_req_id": obs, "timestamp": now-timedelta(minutes=1),
+            "route": "/pay", "service": "payments-api", "outcome": "error",
+            "attempt_number": 1, "latency_ms": 1,
+        })
+        repo.insert_on(conn, "incident_observations", {
+            "incident_id": incident, "observation_kind": "request", "observation_id": obs,
+        })
+    monkeypatch.setenv("AUTH_SIGNING_SECRET", "test-only-secret-0123456789-abcdef")
+    monkeypatch.setenv("AUTH_DEMO_ENABLED", "true")
+    sim = SimulatedCluster.create(tmp_path / "cluster.json", {
+        "Deployment/payments-api:spec.replicas": "1",
+    })
+    with TestClient(create_app(db)) as client:
+        token = client.post("/auth/switch-role", json={"role": "platform_engineer"}).json()["token"]
+        headers = {"Authorization": "Bearer " + token}
+        endpoint = f"/incidents/{incident}"
+        actor = {"actor": "platform-demo"}
+        response = client.post(endpoint+"/attribution", headers=headers, json={
+            **actor, "object_kind": "Deployment", "object_name": "payments-api",
+            "field": "spec.replicas", "previous_value": "3", "current_value": "1",
+            "change_event": rev,
+        })
+        assert response.status_code == 200, response.text
+        response = client.post(endpoint+"/plans", headers=headers, json={
+            **actor, "actions": [{"action": "roll_back", "target": "Deployment/payments-api"}],
+        })
+        assert response.status_code == 200, response.text
+        plan = response.json()
+        a = plan["actions"][0]
+        execute = {**actor, "plan_id": plan["plan_id"], "action_id": a["id"],
+                   "action": a["action"], "target": a["target"],
+                   "idempotency_key": a["idempotency_key"]}
+        denied = client.post(endpoint+"/actions", headers=headers, json=execute)
+        assert denied.status_code == 409
+        assert denied.json()["error"] == "APPROVAL_REQUIRED"
+        approval = client.post(endpoint+"/approvals", headers=headers, json={
+            **actor, "plan_id": plan["plan_id"], "action_id": a["id"],
+            "args_digest": a["args_digest"], "decision": "approved", "rationale": "fixture test",
+        })
+        assert approval.status_code == 200, approval.text
+        queued = client.post(endpoint+"/actions", headers=headers, json=execute)
+        assert queued.status_code == 200, queued.text
+        assert Worker(db, sim, "test-worker").run_once()
+        assert not Worker(db, sim, "test-worker-restarted").run_once()
+        replay = client.post(endpoint+"/actions", headers=headers, json=execute)
+        assert replay.status_code == 200, replay.text
+        assert replay.json()["replayed"] is True
+        assert replay.json()["original_outcome"]["after"] == "3"
+        assert client.post(endpoint+"/closure", headers=headers,
+                           json={**actor, "note": "too early"}).status_code == 409
