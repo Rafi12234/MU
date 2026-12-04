@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useTheme } from "./theme-provider";
 import { NavLink } from "react-router-dom";
 import {
   Activity,
@@ -64,6 +65,7 @@ export function AppShell({
   degradedReason = null,
 }: AppShellProps) {
   const { role, actorId, switching, error, switchRole } = useAuth();
+  const { theme, setTheme } = useTheme();
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
@@ -110,6 +112,7 @@ export function AppShell({
           </div>
 
           <div className="flex items-center gap-3">
+            <button type="button" className="rounded-md border border-border px-3 py-2 text-sm" aria-label="Toggle color theme" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>{theme === "dark" ? "Light mode" : "Dark mode"}</button>
             <Badge variant="secondary" data-testid="active-role-badge">
               {actorId} ({role})
             </Badge>
