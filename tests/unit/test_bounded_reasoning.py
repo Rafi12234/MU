@@ -86,3 +86,35 @@ async def test_unconfirmed_hypothesis_visible_but_never_attributed() -> None:
     assert "Unconfirmed Gemini hypothesis" in result.narrative
     assert result.trajectory_steps[-1].tool_args["evidence_ids"] == ["E-1"]
     assert "Failed requests" in result.trajectory_steps[-1].reasoning_summary
+
+
+@pytest.mark.asyncio
+async def test_repeated_read_tool_stops_before_third_dispatch() -> None:
+    args = {
+        "service": "payments-api", "window_start": "start", "window_end": "end", "limit": 5,
+    }
+    provider = Fake({"kind": "tool", "tool": "query_metrics", "args": args})
+    calls = 0
+
+    async def query(_args: dict[str, Any]) -> dict[str, Any]:
+        nonlocal calls
+        calls += 1
+        return {"count": 1}
+
+    agent = BoundedReasoning(provider, {"query_metrics": query})
+    result = await agent.step({**CONTEXT, "window_start": "start", "window_end": "end"},
+                              ("query_metrics",), {})
+    assert result.needs_review
+    assert "Repeated proposal" in result.narrative
+    assert calls == 2
+
+
+@pytest.mark.asyncio
+async def test_provider_unavailable_does_not_confirm_uncorroborated_cause() -> None:
+    class Offline:
+        async def generate(self, prompt: str, max_tokens: int) -> ModelReply:
+            raise RuntimeError("synthetic provider outage")
+
+    context = {**CONTEXT, "candidates": [{**CONTEXT["candidates"][0], "corroborated": False}]}
+    result = await BoundedReasoning(Offline()).step(context, (), {})
+    assert result.needs_review and result.degraded and result.attribution is None

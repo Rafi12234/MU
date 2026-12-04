@@ -1,0 +1,68 @@
+"""Real API + isolated PostgreSQL replay matrix, no hosted LLM or recovery writes."""
+import os
+import uuid
+
+import pytest
+from app.adapters.fixtures.ingest import SCENARIOS
+from app.adapters.storage.postgres import Database
+from app.api.main import create_app
+from fastapi.testclient import TestClient
+from sqlalchemy import text
+from sqlalchemy.engine import make_url
+
+
+@pytest.mark.parametrize("case", sorted(SCENARIOS))
+def test_ordinary_replay_and_review(case: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    url = os.getenv("POSTGRES_TEST_URL")
+    if not url:
+        pytest.skip("isolated PostgreSQL integration job required")
+    parsed = make_url(url)
+    assert parsed.host in {"localhost", "127.0.0.1", "::1"}
+    assert parsed.database == "cha_bagan_test"
+    monkeypatch.setenv("AUTH_DEMO_ENABLED", "true")
+    monkeypatch.setenv("AUTH_SIGNING_SECRET", "test-only-secret-0123456789-abcdef")
+    monkeypatch.setenv("REASONING_ADAPTER", "rules")
+    run = "matrix-" + uuid.uuid4().hex
+    db = Database(url)
+    with TestClient(create_app(db)) as client:
+        token = client.post("/auth/switch-role", json={"role": "platform_engineer"}).json()["token"]
+        headers = {"Authorization": "Bearer " + token}
+        command = {"actor": "platform-demo", "scenario": case, "run_id": run}
+        response = client.post("/replay", headers=headers, json=command)
+        assert response.status_code == 200, f"{case}: replay status {response.status_code}"
+        result = response.json()
+        assert result["created"] and result["run_id"] == run and result["mode"] == "fixture"
+        ids = result["incident_ids"]
+        repeated = client.post("/replay", headers=headers, json=command)
+        assert repeated.status_code == 200
+        assert not repeated.json()["created"]
+        assert repeated.json()["incident_ids"] == ids
+        with db.engine.connect() as conn:
+            count = conn.execute(text(
+                "SELECT count(*) FROM fixture_runs WHERE run_id=:run AND scenario_code=:case"
+            ), {"run": run, "case": case}).scalar_one()
+            assert count == 1
+            persisted = conn.execute(text(
+                "SELECT id FROM incidents WHERE run_id=:run ORDER BY id"
+            ), {"run": run}).scalars().all()
+            assert set(persisted) == set(ids)
+        for incident in ids:
+            detail = client.get(f"/incidents/{incident}", headers=headers)
+            assert detail.status_code == 200
+            assert detail.json()["incident"]["run_id"] == run
+            assert detail.json()["incident"]["status"] == "ATTRIBUTING"
+            assert detail.json()["attribution"] is None
+        if ids:
+            inc = ids[0]
+            analyzed = client.post(f"/incidents/{inc}/analyze", headers=headers,
+                                   json={"actor": "platform-demo"})
+            assert analyzed.status_code == 200, f"{case}: analysis {analyzed.status_code}"
+            assert analyzed.json()["status"] == "NEEDS_REVIEW"
+            assert analyzed.json()["proposal"]["attribution"] is None
+            report = client.get(f"/incidents/{inc}/audit-report", headers=headers)
+            assert report.status_code == 200
+            sections = report.json()["sections"]
+            assert sections["incident"]["status"] == "NEEDS_REVIEW"
+            assert len(sections["queries"]) == 3
+            assert sections["timeline"]
+            assert not sections["actions"]

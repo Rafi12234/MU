@@ -79,4 +79,5 @@ jobs:
       - run: uv run python scripts/fetch_fixtures.py
       - run: uv run pytest -q tests/integration/test_replay.py tests/integration/test_postgres_audit_outbox.py tests/integration/test_api.py tests/integration/test_recovery_worker.py tests/integration/test_observer.py
 
+      - run: uv run pytest -q tests/integration/test_scenario_matrix.py
       - run: uv run python scripts/smoke_api_lb.py
