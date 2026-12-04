@@ -193,8 +193,9 @@ raise SystemExit(87)
                 ), {"id": cp["id"]}).scalar_one() == "VERIFIED"
 
         # R14: same-run evidence correction and durable review on the closed incident.
+        mechanism = "replica-change-" + suffix
         correction = {
-            **actor, "failure_mechanism": "replica-change", "decision": "claim",
+            **actor, "failure_mechanism": mechanism, "decision": "claim",
             "revision_id": rev, "evidence_ids": [obs],
             "rationale": "Operator confirmed replica reduction", "evidence_path_valid": True,
         }
@@ -217,7 +218,7 @@ raise SystemExit(87)
         # Reuse on a distinct incident with fresh identifiers only.
         from app.adapters.reasoning.learning import LearningStore
 
-        memory = LearningStore(repo).relevant("payments-api", "replica-change", "INC-NEW")
+        memory = LearningStore(repo).relevant("payments-api", mechanism, "INC-NEW")
         assert any(item["id"] == correction_id for item in memory)
-        assert LearningStore(repo).relevant("payments-api", "replica-change", incident) == []
+        assert LearningStore(repo).relevant("payments-api", mechanism, incident) == []
         assert LearningStore(repo).relevant("payments-api", "other-mechanism", "INC-NEW") == []
