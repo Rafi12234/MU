@@ -1,0 +1,55 @@
+name: R03 clean release candidate
+on:
+  push:
+    paths:
+      - 'README.md'
+      - 'docs/RELEASE_CANDIDATE.md'
+      - 'docs/DEMO_RUNBOOK.md'
+      - 'docs/RELEASE_FREEZE.md'
+      - 'scripts/smoke_release_image.py'
+      - 'infra/compose/Dockerfile.api'
+      - '.github/workflows/r03-release.yml'
+  pull_request:
+    paths:
+      - 'README.md'
+      - 'docs/RELEASE_CANDIDATE.md'
+      - 'docs/DEMO_RUNBOOK.md'
+      - 'docs/RELEASE_FREEZE.md'
+      - 'scripts/smoke_release_image.py'
+      - 'infra/compose/Dockerfile.api'
+      - '.github/workflows/r03-release.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  clean-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ci_test
+          POSTGRES_PASSWORD: ci_test_only
+          POSTGRES_DB: cha_bagan_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci_test -d cha_bagan_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      POSTGRES_URL: postgresql+psycopg://ci_test:ci_test_only@localhost:5432/cha_bagan_test
+      POSTGRES_TEST_URL: postgresql+psycopg://ci_test:ci_test_only@localhost:5432/cha_bagan_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv python install 3.12
+      - run: uv sync --extra dev --frozen
+      - run: uv run --no-sync ruff check scripts/smoke_release_image.py
+      - run: uv run --no-sync alembic upgrade head
+      - run: uv run --no-sync alembic upgrade head
+      - run: uv run --no-sync python -m app.adapters.storage.schema_check
+      - run: uv run --no-sync python -m app.adapters.storage.seed
+      - run: uv run --no-sync python -m app.adapters.storage.seed
+      - run: uv run --no-sync python scripts/smoke_release_image.py
+      - run: git rev-parse HEAD

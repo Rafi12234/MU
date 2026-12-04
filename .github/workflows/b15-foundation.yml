@@ -2,6 +2,7 @@ name: B15 offline foundation
 on:
   push:
     paths:
+      - 'docs/RELEASE_CANDIDATE.md'
       - 'extensions/twin/**'
       - 'app/adapters/storage/twin_snapshot.py'
       - 'app/adapters/storage/progressive.py'
@@ -27,6 +28,7 @@ on:
       - 'uv.lock'
   pull_request:
     paths:
+      - 'docs/RELEASE_CANDIDATE.md'
       - 'extensions/twin/**'
       - 'app/adapters/storage/twin_snapshot.py'
       - 'app/adapters/storage/progressive.py'
