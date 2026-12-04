@@ -34,10 +34,26 @@ def test_replay_and_control(monkeypatch: pytest.MonkeyPatch) -> None:
         assert not again.json()["created"]
         assert again.json()["incident_ids"] == result["incident_ids"]
         inc = result["incident_ids"][0]
+        inbox = client.get("/notifications", headers=headers)
+        assert inbox.status_code == 200, inbox.text
+        detected = [n for n in inbox.json() if n["entity_id"] == inc
+                    and n["kind"] == "incident_detected"]
+        assert len(detected) == 1
+        catalog = client.get("/scenarios", headers=headers).json()
+        assert "variant-http2" in catalog["scenarios"]
+        assert catalog["quarantined"] == ["Q", "R"]
         analyzed = client.post(f"/incidents/{inc}/analyze", headers=headers,
                                json={"actor": "platform-demo"})
         assert analyzed.status_code == 200, analyzed.text
         assert analyzed.json()["status"] == "NEEDS_REVIEW"
+        report = client.get(f"/incidents/{inc}/audit-report", headers=headers)
+        assert report.status_code == 200, report.text
+        assert report.json()["sections"]["incident"]["id"] == inc
+        assert report.json()["sections"]["timeline"]
+        viewer = client.post("/auth/switch-role", json={"role": "viewer"}).json()["token"]
+        assert client.get(f"/incidents/{inc}/audit-report", headers={
+            "Authorization": "Bearer " + viewer,
+        }).status_code == 403
         before = client.get("/agent/control", headers=headers).json()
         changed = client.put("/agent/control", headers=headers, json={
             "actor": "platform-demo", "version": before["version"],

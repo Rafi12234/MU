@@ -25,6 +25,8 @@ function SliBudgetDonut({ slos }: { slos: SloDto[] }) {
     : 0;
 
   const activeValue = metric === "sli" ? sliPct : budgetPct;
+  const rawValue = metric === "sli" ? ev?.sli_value : ev?.error_budget_remaining;
+  const known = rawValue != null && Number.isFinite(Number(rawValue)) && (metric !== "sli" || Number(ev?.denominator_eligible) > 0);
   const radius = 44;
   const circumference = 2 * Math.PI * radius;
   const dashOffset = circumference - (activeValue / 100) * circumference;
@@ -56,7 +58,7 @@ function SliBudgetDonut({ slos }: { slos: SloDto[] }) {
         </div>
       </CardHeader>
       <CardContent>
-        {!ev ? (
+        {!ev || !known ? (
           <p className="text-sm text-muted-foreground">
             No observed telemetry yet.
           </p>

@@ -41,6 +41,7 @@ jobs:
       - run: uv sync --extra dev --frozen
       - run: docker compose -f infra/compose/docker-compose.yml up -d collector metrics logs traces grafana
       - run: uv run python scripts/smoke_telemetry.py
+      - run: uv run python -m scripts.chaos_collector
       - run: uv run python -m scripts.smoke_grafana
       - run: docker compose -f infra/compose/docker-compose.yml exec -T metrics promtool check rules /etc/prometheus/self-alerts.yml
       - run: docker compose -f infra/compose/docker-compose.yml exec -T metrics promtool test rules /etc/prometheus/self-alert-tests.yml
@@ -79,4 +80,5 @@ jobs:
       - run: uv run python scripts/fetch_fixtures.py
       - run: uv run pytest -q tests/integration/test_replay.py tests/integration/test_postgres_audit_outbox.py tests/integration/test_api.py tests/integration/test_recovery_worker.py tests/integration/test_observer.py
 
+      - run: uv run pytest -q tests/integration/test_scenario_matrix.py
       - run: uv run python scripts/smoke_api_lb.py

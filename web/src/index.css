@@ -776,3 +776,16 @@ dialog.mobile-drawer-dialog[open] {
   animation-duration: 0.2s;
   animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
 }
+
+@media print {
+  body:has(.audit-print) aside, body:has(.audit-print) header,
+  body:has(.audit-print) main > [role="status"], body:has(.audit-print) main > [role="alert"] { display: none !important; }
+  body:has(.audit-print) { background: white !important; color: black !important; }
+  .audit-print { color: black !important; background: white !important; }
+  .audit-print pre { white-space: pre-wrap; overflow-wrap: anywhere; color: black !important; }
+}
+
+@media print {
+  body:has(.audit-print) .cp-grid-bg > [aria-hidden], body:has(.audit-print) .page-enter > :not(.audit-print) { animation: none !important; }
+  body:has(.audit-print) .audit-print { background: white !important; color: black !important; }
+}

@@ -13,9 +13,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select } from "@/components/ui/primitives";
 import { ErrorView, StateBoundary } from "@/components/StateViews";
 import { cn } from "@/lib/utils";
+import { AuditTimeline } from "@/components/IncidentVisuals";
+import { PlatformHealth } from "@/features/operations/OperationsPages";
 
 const LEVELS: Array<{ level: AutonomyLevel; title: string; desc: string }> = [
-  { level: "L0", title: "Disabled / Kill Switch", desc: "All agent reasoning and execution halted." },
+  { level: "L0", title: "Disabled / Kill Switch", desc: "Observe-only; new agent execution is blocked." },
   { level: "L1", title: "Advisory Only", desc: "Evidence-bound hypotheses; human owns all actions." },
   { level: "L2", title: "Approved Execution", desc: "Exact digest-approved rollback via isolated worker." },
   { level: "L3", title: "Bounded Auto-Safe", desc: "Idempotent safe actions within strict SLO guardrails." },
@@ -25,7 +27,6 @@ export function AgentControlPage() {
   const { actorId, permissions, token } = useAuth();
   const client = useQueryClient();
   const [selectedLevel, setSelectedLevel] = useState<AutonomyLevel>("L1");
-  const [killSwitch, setKillSwitch] = useState(false);
   const [reason, setReason] = useState("");
   const [selectedIncidentId, setSelectedIncidentId] = useState<string>("");
 
@@ -33,6 +34,7 @@ export function AgentControlPage() {
     queryKey: ["agent-control", token],
     queryFn: apiClient.getAgentControl,
     enabled: !!token,
+    refetchInterval: 5000,
   });
 
   const incidents = useQuery({
@@ -48,24 +50,30 @@ export function AgentControlPage() {
     enabled: !!token && !!activeIncidentId,
   });
 
-  const canControl = !USE_MOCKS && permissions.includes("agent:control");
+  const history = useQuery({queryKey:["global-control-history",token],queryFn:()=>apiClient.getHistory("GLOBAL-CONTROL"),enabled:!USE_MOCKS&&!!token,retry:false});
+  const canControl = !USE_MOCKS && permissions.includes("agent:control") && !!control.data && Number.isInteger(Number(control.data.version)) && Number(control.data.version)>0 && !control.isError;
   const currentVersion = Number(control.data?.version ?? 1);
-  const currentLevel = str(control.data?.default_autonomy_level ?? "L1");
+  const currentLevel = currentVersion > 0 && control.data ? (control.data.kill_switch_active === true ? "L0" : str(control.data.default_autonomy_level)) : "Unknown";
   const currentKill = control.data?.kill_switch_active === true;
 
   const updateMutation = useMutation({
-    mutationFn: () =>
-      apiClient.updateAgentControl({
+    mutationFn: (stop: boolean) => {
+      if (!canControl || !reason.trim()) throw new Error("Current policy and operator reason required");
+      return apiClient.setAgentControl({
         actor: actorId,
         version: currentVersion,
-        default_autonomy_level: killSwitch ? "L0" : selectedLevel,
-        kill_switch_active: killSwitch,
-        reason,
-      }),
+        default_autonomy_level: stop ? "L0" : selectedLevel,
+        kill_switch_active: stop,
+        reason: reason.trim(),
+      });
+    },
     onSuccess: () => {
       setReason("");
       void client.invalidateQueries({ queryKey: ["agent-control"] });
+      void client.invalidateQueries({ queryKey: ["global-control-history"] });
+      void client.invalidateQueries({ queryKey: ["incident"] });
     },
+    onError: () => {void client.invalidateQueries({queryKey:["agent-control"]});},
   });
 
   if (!token) return <p>Switch to a demo role to connect.</p>;
@@ -142,7 +150,7 @@ export function AgentControlPage() {
                 <Select
                   className="block w-full"
                   value={selectedLevel}
-                  disabled={!canControl || killSwitch}
+                  disabled={!canControl}
                   onChange={(e) => setSelectedLevel(e.target.value as AutonomyLevel)}
                 >
                   {LEVELS.map((l) => (
@@ -153,18 +161,7 @@ export function AgentControlPage() {
                 </Select>
               </label>
 
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={killSwitch}
-                  disabled={!canControl}
-                  onChange={(e) => setKillSwitch(e.target.checked)}
-                />
-                <span className="font-medium text-destructive">
-                  Activate global kill switch (forces L0)
-                </span>
-              </label>
-
+              <p className="text-xs text-muted-foreground">Global stop is checked at execution boundaries; it cannot undo an already dispatched write.</p>
               <label className="block text-sm space-y-1">
                 <span>Audit reason</span>
                 <textarea
@@ -177,14 +174,11 @@ export function AgentControlPage() {
                 />
               </label>
 
-              <Button
-                type="button"
-                variant={killSwitch ? "destructive" : "default"}
-                disabled={!canControl || !reason.trim() || updateMutation.isPending}
-                onClick={() => updateMutation.mutate()}
-              >
-                Apply audited control update
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="destructive" disabled={!canControl || !reason.trim() || updateMutation.isPending} onClick={()=>updateMutation.mutate(true)}>Activate kill switch / take over globally</Button>
+                <Button disabled={!canControl || !reason.trim() || updateMutation.isPending} onClick={()=>updateMutation.mutate(false)}>Save default / release global stop</Button>
+              </div>
+              {updateMutation.isSuccess&&<p role="status">Control updated by server.</p>}
               {!canControl && (
                 <p className="text-xs text-muted-foreground">
                   Connected API with <code>agent:control</code> permission required to mutate global posture.
@@ -195,6 +189,7 @@ export function AgentControlPage() {
           </Card>
         </div>
       </StateBoundary>
+      {!USE_MOCKS&&<StateBoundary loading={history.isLoading} empty={!history.data?.length} error={errorInfo(history.error)}><AuditTimeline title="Control audit history" events={history.data??[]}/></StateBoundary>}
 
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
@@ -365,7 +360,8 @@ export function PlatformHealthPage() {
             </CardTitle>
           </CardHeader>
           <CardContent className="grid gap-3 md:grid-cols-3">
-            {alerts.map((a) => (
+            {!USE_MOCKS&&<p className="text-sm text-muted-foreground">See independent observer and actual Prometheus alert states below. Probe failures are not alert verdicts.</p>}
+            {USE_MOCKS&&alerts.map((a) => (
               <div
                 key={a.name}
                 className="rounded-xl border border-border/70 bg-background/60 p-3 space-y-1.5"
@@ -382,6 +378,7 @@ export function PlatformHealthPage() {
           </CardContent>
         </Card>
       </StateBoundary>
+      {!USE_MOCKS&&<PlatformHealth embedded/>}
     </div>
   );
 }

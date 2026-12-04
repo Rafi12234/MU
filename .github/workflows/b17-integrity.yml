@@ -1,0 +1,61 @@
+name: B17 integrity foundation
+on:
+  push:
+    paths:
+      - 'docs/RELEASE_CANDIDATE.md'
+      - 'extensions/ledger/**'
+      - 'scripts/b17_qbft_smoke.py'
+      - 'app/adapters/storage/audit_batch_store.py'
+      - 'app/adapters/storage/anchor_worker.py'
+      - 'tests/integration/test_b17_anchor_worker.py'
+      - 'migrations/**'
+      - 'tests/unit/test_b17_integrity.py'
+      - '.github/workflows/b17-integrity.yml'
+  pull_request:
+    paths:
+      - 'docs/RELEASE_CANDIDATE.md'
+      - 'extensions/ledger/**'
+      - 'scripts/b17_qbft_smoke.py'
+      - 'app/adapters/storage/audit_batch_store.py'
+      - 'app/adapters/storage/anchor_worker.py'
+      - 'tests/integration/test_b17_anchor_worker.py'
+      - 'migrations/**'
+      - 'tests/unit/test_b17_integrity.py'
+      - '.github/workflows/b17-integrity.yml'
+permissions:
+  contents: read
+jobs:
+  integrity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ci_test
+          POSTGRES_PASSWORD: ci_test_only
+          POSTGRES_DB: cha_bagan_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci_test -d cha_bagan_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      POSTGRES_URL: postgresql+psycopg://ci_test:ci_test_only@localhost:5432/cha_bagan_test
+      POSTGRES_TEST_URL: postgresql+psycopg://ci_test:ci_test_only@localhost:5432/cha_bagan_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv python install 3.12
+      - run: uv sync --extra dev --extra extensions --frozen
+      - run: uv run --no-sync ruff check app extensions tests
+      - run: uv run --no-sync mypy app extensions
+      - run: uv run --no-sync pytest -q tests/unit/test_b17_integrity.py tests/unit/test_storage_crypto.py tests/unit/test_privacy_sanitizer.py
+      - run: uv run --no-sync alembic upgrade head
+      - run: uv run --no-sync pytest -q tests/integration/test_b17_anchor_worker.py
+      - run: docker run --rm -v "$PWD/extensions/ledger/contracts:/src:ro" ethereum/solc:0.8.26 --evm-version paris --combined-json abi,bin /src/Integrity.sol > /tmp/integrity-contracts.json
+      - run: uv run --no-sync python scripts/b17_qbft_smoke.py /tmp/integrity-contracts.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: b17-compiled-contracts
+          path: /tmp/integrity-contracts.json

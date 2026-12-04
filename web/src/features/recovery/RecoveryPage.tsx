@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ExtensionStatus } from "./ExtensionStatus";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { apiClient, USE_MOCKS } from "@/lib/api-client";
@@ -38,6 +39,63 @@ function Outcome({value}:{value:unknown}) {
   return <Badge variant={value===false?"destructive":"outline"}>{value===true?"Confirmed":value===false?"Not confirmed":"Unknown"}</Badge>;
 }
 
+export function ExtensionEvidence({incidentId,actions,readOnly=false}:{incidentId:string;actions:Row[];readOnly?:boolean}) {
+  const {token,actorId,permissions}=useAuth();
+  const qc=useQueryClient();
+  const simulation=useMutation({mutationFn:(action:Row)=>apiClient.simulatePlan(incidentId,{
+    actor:actorId, plan_id:String(action.plan_id),action_id:String(action.id),
+    args_digest:String(action.args_digest),
+  }),onSuccess:()=>{void qc.invalidateQueries({queryKey:["extension-evidence",token,incidentId]});}});
+  const progressive=useMutation({mutationFn:(scopes:Array<{revision_id:string;route:string;target:string}>)=>apiClient.createPlan(incidentId,{
+    actor:actorId,actions:scopes.map(s=>({action:"roll_back",target:s.target})),
+    progressive_revision_ids:scopes.map(s=>s.revision_id),
+  }),onSuccess:()=>{
+    void qc.invalidateQueries({queryKey:["incident"]});
+    void qc.invalidateQueries({queryKey:["incidents"]});
+    void qc.invalidateQueries({queryKey:["extension-evidence",token,incidentId]});
+  }});
+  const q=useQuery({queryKey:["extension-evidence",token,incidentId],
+    queryFn:()=>apiClient.getExtensionEvidence(incidentId),enabled:!USE_MOCKS&&!!token,
+    refetchInterval:5000});
+  if(USE_MOCKS||!token)return null;
+  return <Card><CardHeader><CardTitle>Digital Twin and checkpoint evidence</CardTitle></CardHeader>
+    <CardContent className="space-y-3">
+      <p className="text-sm">Simulated forecasts are advisory, not actual recovery or permission to execute.</p>
+      <StateBoundary loading={q.isLoading} empty={!q.data} error={errorInfo(q.error)}>
+        {q.data&&<>
+          <p className="text-sm">Twin: {q.data.twin_enabled?"configured on":"off"} · Q-011: {q.data.synthesis_enabled?"configured on":"off"} · checkpoints: {q.data.checkpoints_enabled?"configured on":"off"}</p>
+          {!readOnly&&q.data.twin_enabled&&permissions.includes("plan:write")&&actions.filter(a=>a.execution_state==="PROPOSED"&&a.action==="roll_back").map(a=><Button key={String(a.id)} variant="outline" disabled={simulation.isPending} onClick={()=>simulation.mutate(a)}>Simulate {str(a.target)}</Button>)}
+          {simulation.error&&<ErrorView {...errorInfo(simulation.error)!}/>}
+          {!readOnly&&q.data.checkpoints_enabled&&permissions.includes("plan:write")&&(q.data.progressive_candidates?.length??0)>1&&<div className="space-y-2 border border-border rounded p-2">
+            <b>Observed partition group — separate approval and hold per route</b>
+            {q.data.progressive_candidates.map(s=><p key={s.revision_id} className="text-xs break-all">{s.route} · {s.target} · {s.revision_id}</p>)}
+            <Button disabled={progressive.isPending} onClick={()=>progressive.mutate(q.data!.progressive_candidates)}>Propose scoped progressive plan</Button>
+            {progressive.error&&<ErrorView {...errorInfo(progressive.error)!}/>}
+          </div>}
+          {q.data.truncated&&<p>Evidence limited to 100 records per section.</p>}
+          {q.data.withheld_reports>0&&<p>Some reports withheld by the privacy gate.</p>}
+          {q.data.twin_reports.length===0&&<p>No visible persisted simulation report.</p>}
+          {q.data.twin_reports.map(report=><div key={str(report.id)} className="border border-border rounded p-3 space-y-2">
+            <b>{str(report.risk_result)} — simulated forecast</b>
+            <p className="text-xs break-all">Action {str(report.action_id)} · revision {str(report.target_revision)}</p>
+            <p className="text-sm">{str(report.result_reason)}</p>
+            <p className="text-xs">Assumptions: {str(report.assumptions)} · Seeds: {str(report.seeds)}</p>
+            <div className="grid gap-2 md:grid-cols-2">{(["baseline","candidate"] as const).map(k=><div key={k} className="rounded border border-border p-2">
+              <p className="font-medium">Simulated {k}</p>
+              <pre className="whitespace-pre-wrap break-all text-xs">{JSON.stringify(report[k],null,2)}</pre>
+            </div>)}</div>
+          </div>)}
+          {q.data.offline_status&&<ExtensionStatus status={q.data.offline_status}/>}
+          {q.data.checkpoint_steps.length===0&&<p>No persisted checkpoint steps.</p>}
+          {q.data.checkpoint_steps.map(step=><div key={str(step.checkpoint_id)+":"+str(step.step_number)} className="border border-border rounded p-2">
+            <b>Step {str(step.step_number)} — {str(step.status)}</b>
+            <p className="text-xs break-all">Action {str(step.action_id)} · hold requirement {str(step.hold_seconds)}s</p>
+          </div>)}
+        </>}
+      </StateBoundary>
+    </CardContent></Card>;
+}
+
 function RecoveryDetail({detail,verification}:{detail:IncidentDetailDto;verification:boolean}) {
   const inc = detail.incident;
   const {actorId,permissions,token} = useAuth();
@@ -74,13 +132,16 @@ function RecoveryDetail({detail,verification}:{detail:IncidentDetailDto;verifica
   const error = errorInfo(mutation.error || control.error || runs.error);
   return <div className="space-y-4">
     <Card><CardHeader><CardTitle>{inc.id}</CardTitle></CardHeader><CardContent className="space-y-2"><p>{inc.summary}</p><div className="flex flex-wrap gap-2"><Badge variant="outline">{inc.status}</Badge><Badge variant="outline">Autonomy {inc.autonomy_level??"unknown"}</Badge><Badge variant={control.data?.kill_switch_active===true?"destructive":"outline"}>Kill switch: {control.data?.kill_switch_active===true?"ACTIVE":control.data?.kill_switch_active===false?"off":"unknown"}</Badge></div><p className="text-sm text-muted-foreground">Recovery mode: isolated fixture simulator only. No hosted GitOps or production writes.</p><Link className="text-primary underline text-sm" to={"/incidents/"+encodeURIComponent(inc.id)}>Inspect attribution and evidence</Link></CardContent></Card>
+    <ExtensionEvidence incidentId={inc.id} actions={actions}/>
     {!verification ? <>
       <Card><CardHeader><CardTitle>Recovery ladder</CardTitle></CardHeader><CardContent className="space-y-3"><ol className="grid gap-2 sm:grid-cols-2">{ladder.map((step,i)=><li key={step} className="border border-border rounded p-2 text-sm"><strong>{i+1}. {step.replaceAll("_"," ")}</strong><p className="text-xs text-muted-foreground">{step==="roll_back"?"Supported scoped fixture action":step==="escalate"?"Human escalation decision":"Not connected to an executor"}</p></li>)}</ol><p className="text-sm">The server generates the exact rollback arguments from the confirmed revision; approval and safety checks are mandatory.</p><Button disabled={busy||!allow("plan:write")||!detail.attribution||!["ATTRIBUTED","PLANNING"].includes(inc.status)} onClick={()=>mutation.mutate({kind:"plan"})}>Propose scoped rollback</Button></CardContent></Card>
       {detail.plans.map(p=><Card key={String(p.id)}><CardHeader><CardTitle>Plan {str(p.id)}</CardTitle><p className="text-xs">{str(p.approval_state)} · {str(p.ladder_level)}</p></CardHeader><CardContent><p className="text-sm">Recorded safety verdict: {str(p.safety_verdict)}</p><p className="text-xs break-all">Plan digest: {str(p.plan_digest)}</p></CardContent></Card>)}
       {!actions.length && <p>No persisted recovery actions yet.</p>}
       {actions.map(a=>{
         const args=record(a.args);const id=String(a.id);const approved=exactApproval(a,detail.approvals);
-        const awaiting=inc.status==="AWAITING_APPROVAL" && a.execution_state==="PROPOSED";
+        const previous=actions.filter(other=>other.plan_id===a.plan_id&&Number(other.action_number)<Number(a.action_number));
+        const ready=previous.every(other=>other.execution_state==="EXECUTED"&&newest(detail.verifications.filter(v=>v.action_id===other.id),"created_at")?.verification_status==="VERIFIED");
+        const awaiting=inc.status==="AWAITING_APPROVAL" && a.execution_state==="PROPOSED"&&ready;
         return <Card key={id}><CardHeader><CardTitle>{str(a.action)} · {str(a.target)}</CardTitle><Badge variant="outline">{str(a.execution_state)}</Badge></CardHeader><CardContent className="space-y-3">
           <p className="text-xs break-all">Action {id} · {str(a.idempotency_class)} · {str(a.reversibility)}</p><p className="text-sm break-all">Field: {str(args.field)}</p><div className="grid grid-cols-2 gap-2"><div className="rounded border border-border p-3 break-all"><p className="text-xs">Current</p><code>{str(args.current_value)}</code></div><div className="rounded border border-border p-3 break-all"><p className="text-xs">Rollback target</p><code>{str(args.previous_value)}</code></div></div>
           <p className="text-xs break-all">Target revision: {str(args.revision_id)}</p><p className="text-xs break-all">Exact arguments digest: {str(a.args_digest)}</p><p className="text-xs break-all">Idempotency key: {str(a.idempotency_key)}</p><p className="text-sm">Blast radius: {str(a.blast_radius)}</p>

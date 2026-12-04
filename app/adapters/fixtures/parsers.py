@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
+from pathlib import PurePosixPath
 from typing import Any
 
 from app.core.domain.enums import ChangeSource
@@ -33,6 +34,111 @@ def parse_change_source(raw: Any) -> ChangeSource:
     return ChangeSource.GIT
 
 
+def otlp_attrs(items: Any) -> dict[str, str]:
+    if not isinstance(items, list):
+        return {}
+    result: dict[str, str] = {}
+    for item in items:
+        if isinstance(item, dict) and isinstance(item.get("value"), dict):
+            value = item["value"]
+            for field in ("stringValue", "intValue", "doubleValue", "boolValue"):
+                if field in value:
+                    result[str(item.get("key", ""))] = str(value[field])
+                    break
+    return result
+
+
+def nano_time(value: Any) -> str:
+    return datetime.fromtimestamp(int(value) / 1_000_000_000, UTC).isoformat()
+
+
+def otlp_logs(value: Any) -> list[dict[str, Any]]:
+    if isinstance(value, list):
+        return value
+    records: list[dict[str, Any]] = []
+    if not isinstance(value, dict):
+        return records
+    for resource in value.get("resourceLogs", []):
+        svc = otlp_attrs(resource.get("resource", {}).get("attributes", []))
+        for scope in resource.get("scopeLogs", []):
+            for record in scope.get("logRecords", []):
+                attrs = otlp_attrs(record.get("attributes", []))
+                records.append({
+                    "service": svc.get("service.name", "unknown"),
+                    "timestamp": nano_time(record["timeUnixNano"]),
+                    "level": record.get("severityText", "INFO"),
+                    "message": record.get("body", {}).get("stringValue", ""),
+                    "trace_id": record.get("traceId"),
+                    "request_id": attrs.get("x-request-id") or attrs.get("request.id"),
+                    "attributes": attrs,
+                })
+    return records
+
+
+def otlp_traces(value: Any) -> list[dict[str, Any]]:
+    if isinstance(value, list):
+        return value
+    records: list[dict[str, Any]] = []
+    if not isinstance(value, dict):
+        return records
+    for resource in value.get("resourceSpans", []):
+        svc = otlp_attrs(resource.get("resource", {}).get("attributes", []))
+        for scope in resource.get("scopeSpans", []):
+            for span in scope.get("spans", []):
+                start = int(span["startTimeUnixNano"])
+                end = int(span["endTimeUnixNano"])
+                if end < start:
+                    raise ValueError("Invalid OTLP span interval")
+                attrs = otlp_attrs(span.get("attributes", []))
+                records.append({
+                    "service": svc.get("service.name", "unknown"),
+                    "trace_id": span.get("traceId", ""),
+                    "span_id": span.get("spanId", ""),
+                    "parent_span_id": span.get("parentSpanId") or None,
+                    "name": span.get("name", "unknown"),
+                    "kind": {1: "INTERNAL", 2: "SERVER", 3: "CLIENT",
+                             4: "PRODUCER", 5: "CONSUMER"}.get(
+                        span.get("kind"), str(span.get("kind", "INTERNAL")),
+                    ),
+                    "status_code": {0: "UNSET", 1: "OK", 2: "ERROR"}.get(
+                        span.get("status", {}).get("code"), "UNSET",
+                    ),
+                    "timestamp": nano_time(start),
+                    "duration_ms": (end - start) / 1_000_000,
+                    "attributes": attrs,
+                })
+    return records
+
+
+def revision_target(item: dict[str, Any]) -> tuple[str, str, str]:
+    kind = str(item.get("object_kind") or "Config")
+    name = str(item.get("object_name") or "")
+    field = str(item.get("field") or item.get("field_path") or "")
+    if not name and item.get("path"):
+        path = PurePosixPath(str(item["path"]))
+        parents = {"destinationrules": "DestinationRule", "virtualservices": "VirtualService",
+                   "deployments": "Deployment", "configmaps": "ConfigMap"}
+        if path.parent.name in parents:
+            kind = parents[path.parent.name]
+            name = path.stem
+        else:
+            name = str(path)
+    if not name and item.get("flag"):
+        kind, name, field = "FeatureFlag", str(item["flag"]), field or "value"
+    if not name and item.get("resource"):
+        resource = str(item["resource"])
+        raw_kind, _, name = resource.partition("/")
+        kind = {"configmap": "ConfigMap", "deployment": "Deployment"}.get(raw_kind, raw_kind)
+    if not name and item.get("app"):
+        kind, name = "GitOpsApplication", str(item["app"])
+    return kind, name or "unknown", field
+
+
+def revision_value(item: dict[str, Any], primary: str, secondary: str) -> str:
+    value = item.get(primary, item.get(secondary))
+    return "" if value is None else str(value)
+
+
 def parse_logs(
     data: dict[str, Any],
     window_start: datetime,
@@ -44,7 +150,7 @@ def parse_logs(
     raw_logs = list(data.get("log_lines", []))
     otlp = data.get("otlp", {})
     if isinstance(otlp, dict):
-        raw_logs.extend(otlp.get("logs", []))
+        raw_logs.extend(otlp_logs(otlp.get("logs", [])))
     for item in raw_logs:
         if not isinstance(item, dict):
             continue
@@ -79,7 +185,7 @@ def parse_traces(
     otlp = data.get("otlp", {})
     raw_spans = list(data.get("trace_spans", []))
     if isinstance(otlp, dict):
-        raw_spans.extend(otlp.get("traces", []))
+        raw_spans.extend(otlp_traces(otlp.get("traces", [])))
     for item in raw_spans:
         if not isinstance(item, dict):
             continue
@@ -120,16 +226,16 @@ def parse_revisions(data: dict[str, Any], window_start: datetime) -> list[Config
             continue
         committed_raw = item.get("committed_at") or item.get("at") or window_start.isoformat()
         sync_raw = item.get("effective_sync_at") or item.get("synced_at")
+        kind, name, field = revision_target(item)
         revisions.append(
             ConfigRevision(
                 revision_id=str(item.get("id") or item.get("sha") or f"REV-{idx:03d}"),
                 source=parse_change_source(item.get("source")),
-                object_kind=str(item.get("object_kind", "Config")),
-                object_name=str(item.get("object_name") or item.get("path") or "unknown"),
-                field_path=str(item.get("field") or item.get("field_path") or ""),
-                previous_value=str(item.get("previous_value") or item.get("previous") or ""),
-                current_value=str(item.get("current_value") or item.get("current") or ""),
-                author=str(item.get("author", "unknown")),
+                object_kind=kind, object_name=name, field_path=field,
+                previous_value=revision_value(item, "previous_value", "previous"),
+                current_value=revision_value(item, "current_value", "current"),
+                author=str(item.get("author") or item.get("actor") or item.get("user")
+                           or item.get("initiated_by") or "unknown"),
                 merger=item.get("merged_by") or item.get("merger"),
                 service_account=item.get("service_account"),
                 committed_at=to_utc(committed_raw),

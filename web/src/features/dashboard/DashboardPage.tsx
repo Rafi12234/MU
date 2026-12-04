@@ -43,8 +43,7 @@ export function DashboardPage() {
     enabled: !!token,
   });
 
-  const activeCount =
-    incidents.data?.filter((item) => item.status !== "RESOLVED").length ?? 0;
+  const activeCount = incidents.data?.filter((item) => item.status !== "RESOLVED").length;
   const serviceCount = services.data?.length ?? 0;
 
   return (
@@ -133,7 +132,7 @@ export function DashboardPage() {
             </CardHeader>
             <CardContent className="text-muted-foreground">
               <p>
-                {activeCount} active incident{activeCount === 1 ? "" : "s"} in
+                {activeCount ?? "Unknown number of"} active incident{activeCount === 1 ? "" : "s"} in
                 the current workspace with recorded root-cause diffs and linked
                 evidence.
               </p>
@@ -180,13 +179,13 @@ export function DashboardPage() {
           </Button>
         </div>
 
-        {showGraphs && (
+        {showGraphs && (slos.isError || incidents.isError || services.isError ? <p role="alert" className="text-destructive text-sm">Dashboard evidence unavailable. Refresh or inspect API connectivity.</p> : slos.isLoading || incidents.isLoading || services.isLoading ? <p role="status">Loading observed telemetry…</p> : !token ? <p>Switch to a demo role to connect.</p> : (
           <StatusGraphs
             slos={slos.data ?? []}
             incidents={incidents.data ?? []}
             services={services.data ?? []}
           />
-        )}
+        ))}
       </div>
     </div>
   );

@@ -1,0 +1,35 @@
+name: B16 offline learning
+on:
+  push:
+    paths:
+      - 'docs/RELEASE_CANDIDATE.md'
+      - 'extensions/learning/**'
+      - 'extensions/federation/**'
+      - 'extensions/twin/**'
+      - 'tests/unit/test_b16_learning.py'
+      - '.github/workflows/b16-learning.yml'
+      - 'uv.lock'
+  pull_request:
+    paths:
+      - 'docs/RELEASE_CANDIDATE.md'
+      - 'extensions/learning/**'
+      - 'extensions/federation/**'
+      - 'extensions/twin/**'
+      - 'tests/unit/test_b16_learning.py'
+      - '.github/workflows/b16-learning.yml'
+      - 'uv.lock'
+permissions:
+  contents: read
+jobs:
+  offline-learning:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv python install 3.12
+      - run: uv sync --extra dev --extra extensions --frozen
+      - run: uv run --no-sync python -c "import numpy, sklearn, simpy, flwr"
+      - run: uv run --no-sync ruff check app extensions tests
+      - run: uv run --no-sync mypy app extensions
+      - run: uv run --no-sync pytest -q -rs tests/unit/test_b16_learning.py

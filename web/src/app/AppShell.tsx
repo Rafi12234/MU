@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useTheme } from "./theme-provider";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
@@ -21,7 +22,7 @@ import {
   X,
 } from "lucide-react";
 import type { AutonomyLevel, Role } from "@/lib/contracts";
-import { USE_MOCKS } from "@/lib/api-client";
+import { apiClient, USE_MOCKS } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
 import { runViewTransition } from "@/lib/view-transition";
 import { cn } from "@/lib/utils";
@@ -74,7 +75,10 @@ export function AppShell({
   killSwitchActive = false,
   degradedReason = null,
 }: AppShellProps) {
-  const { role, actorId, switching, error, switchRole } = useAuth();
+  const { role, actorId, switching, error, switchRole, token } = useAuth();
+  const control = useQuery({queryKey:["agent-control",token],queryFn:apiClient.getAgentControl,enabled:!USE_MOCKS&&!!token,refetchInterval:5000});
+  const known = !USE_MOCKS && !control.isError && !!control.data;
+  const active = known && control.data?.kill_switch_active === true;
   const { theme, setTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
@@ -276,14 +280,14 @@ export function AppShell({
               <Menu className="size-4" />
             </Button>
             <Badge variant="outline" data-testid="autonomy-badge" className="border-[#14b8a6]/30">
-              Autonomy: {USE_MOCKS ? autonomyLevel : "Not connected"}
+              Autonomy: {USE_MOCKS ? autonomyLevel : known ? (active ? "L0" : String(control.data?.default_autonomy_level)) : "Unknown"}
             </Badge>
-            <Badge variant={killSwitchActive ? "destructive" : "secondary"}>
+            <Badge variant={killSwitchActive || active ? "destructive" : "secondary"}>
               {USE_MOCKS
                 ? killSwitchActive
                   ? "KILL SWITCH ACTIVE (L0)"
                   : "Kill Switch: Demo"
-                : "Kill Switch: Unknown"}
+                : known ? (active ? "KILL SWITCH ACTIVE (L0)" : "Kill Switch: Off") : "Kill Switch: Unknown"}
             </Badge>
           </div>
 
@@ -353,7 +357,7 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="flex-1 space-y-4 p-6">
+        <main className="min-w-0 flex-1 space-y-4 p-3 sm:p-6">
           <div
             role="status"
             className="glass-card flex items-center gap-2.5 rounded-xl border border-border/60 bg-muted/70 px-4 py-2.5 text-sm"

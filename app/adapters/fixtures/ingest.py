@@ -20,12 +20,19 @@ ROOT = Path(__file__).resolve().parents[3] / "fixtures"
 SCENARIOS = {
     **{c: f"corrected/scenario-{c}.compact.json" for c in "ABCDEFGH"},
     **{c: f"advanced/scenario-{c}.json" for c in "IJKLMNOP"},
+    **{f"variant-{name}": f"advanced/variants/{name}.json" for name in (
+        "ambient-waypoint", "authorship-ambiguity", "gitops-flux-slow",
+        "gitops-revert-conflict", "gitops-sync-window", "http2", "latency-queueing",
+        "outlier-full", "outlier-partial", "stats-missing",
+    )},
 }
 
 
 def load_pinned(case: str, run_id: str) -> tuple[ScenarioBundle, dict[str, Any]]:
     if case not in SCENARIOS:
-        raise InvalidInputError("Unsupported scenario", "Select A-P; Q/R use isolated fault tests")
+        raise InvalidInputError(
+            "Unsupported scenario", "Select A-P or a pinned variant; Q/R use isolated tests",
+        )
     relative = SCENARIOS[case]
     path = ROOT / "official" / relative
     manifest = json.loads((ROOT / "PINNED_TREE.json").read_text())
@@ -79,15 +86,21 @@ def persist(repo: Repositories, case: str, bundle: ScenarioBundle,
         for offset in range(0, len(requests), 1000):
             conn.execute(insert(repo.table("request_observations")), requests[offset:offset+1000])
         index = 0
+        metric_rows: list[dict[str, Any]] = []
         for m in bundle.metrics:
             for sample in m.samples:
                 index += 1
-                repo.insert_on(conn, "metric_series", {
+                metric_rows.append({
                     "id": evidence_id(run, "MET", index), "run_id": run, "name": m.metric_name,
                     "labels": {**m.labels, "service": m.service},
                     "window_start": bundle.window_start, "window_end": sample.timestamp,
                     "value": sample.value,
                 })
+                if len(metric_rows) >= 1000:
+                    conn.execute(insert(repo.table("metric_series")), metric_rows)
+                    metric_rows.clear()
+        if metric_rows:
+            conn.execute(insert(repo.table("metric_series")), metric_rows)
         for i, log in enumerate(bundle.logs):
             repo.insert_on(conn, "log_lines", {
                 "id": evidence_id(run, "LOG", i), "run_id": run, "timestamp": log.timestamp,
@@ -121,14 +134,16 @@ def persist(repo: Repositories, case: str, bundle: ScenarioBundle,
                 continue
             seen_revs.add(key_rev)
             if rev.source.value == "git" and not all(
-                item.get(k) for k in ("repository", "path", "commit_sha", "author")
+                (item.get("repository") or item.get("repo"), item.get("path"),
+                 item.get("commit_sha") or item.get("sha"), item.get("author"))
             ):
                 # Do not manufacture mandatory Git provenance.
                 continue
             repo.insert_on(conn, "config_revisions", {
                 "id": evidence_id(run, "REV", i), "run_id": run, "external_id": rev.revision_id,
-                "source_type": rev.source.value, "repository": item.get("repository"),
-                "path": item.get("path"), "commit_sha": item.get("commit_sha"),
+                "source_type": rev.source.value,
+                "repository": item.get("repository") or item.get("repo"),
+                "path": item.get("path"), "commit_sha": item.get("commit_sha") or item.get("sha"),
                 "object_kind": rev.object_kind, "object_name": rev.object_name,
                 "field": rev.field_path, "previous_value": safe_text(rev.previous_value),
                 "current_value": safe_text(rev.current_value), "author": rev.author,

@@ -111,6 +111,15 @@ class HistoryEventType(StrEnum):
     STAGE_TRANSITIONED = "stage_transitioned"
     AGENT_TAKEOVER = "agent_takeover"
     AGENT_RESUMED = "agent_resumed"
+    CHECKPOINT_CREATED = "checkpoint_created"
+    STEP_APPLIED = "step_applied"
+    STEP_VERIFIED = "step_verified"
+    EXPANSION_HELD = "expansion_held"
+    TWIN_REPORT_RECORDED = "twin_report_recorded"
+    TELEGRAM_TEST_REQUESTED = "telegram_test_requested"
+    NOTIFICATION_SENT = "notification_sent"
+    NOTIFICATION_FAILED = "notification_failed"
+    NOTIFICATION_BLOCKED = "notification_blocked"
 
 
 class ErrorCode(StrEnum):

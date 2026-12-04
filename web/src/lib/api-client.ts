@@ -12,6 +12,7 @@ import type {
   IncidentDetailDto,
   IncidentsQueryParams,
   IncidentSummaryDto,
+  OfflineStatus,
   ObservationsDto,
   ObservationsQueryParams,
   PatchIncidentRequestDto,
@@ -51,7 +52,7 @@ export class ApiError extends Error {
 }
 
 const metaEnv = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
-export const USE_MOCKS = (metaEnv.VITE_USE_MOCKS ?? "true") === "true";
+export const USE_MOCKS = (metaEnv.VITE_USE_MOCKS ?? (metaEnv.MODE === "test" ? "true" : "false")) === "true";
 const BASE_URL = (metaEnv.VITE_API_BASE_URL ?? "http://localhost:8000").replace(/\/$/, "");
 
 let activeToken: string | null = null;
@@ -220,11 +221,58 @@ export const apiClient = {
     });
   },
 
+  async getScenarios(): Promise<{scenarios:string[];quarantined:string[]}> {
+    if(USE_MOCKS) throw new Error("Scenarios require connected API");
+    return requestJson("/scenarios");
+  },
+  async replayScenario(payload:{actor:string;scenario:string;run_id:string;telemetry:"fixture"|"live"}): Promise<{run_id:string;created:boolean;incident_ids:string[];mode:string;telemetry_replay:unknown;unknown_ids:string[];evaluation_gap?:string|null;observation_counts?:Record<string,number>}> {
+    if(USE_MOCKS) throw new Error("Replay requires connected API");
+    return requestJson("/replay",{method:"POST",body:JSON.stringify(payload)});
+  },
+  async testNotification():Promise<Record<string,unknown>> {
+    if(USE_MOCKS) throw new Error("Notification test requires connected API");
+    return requestJson("/notifications/test", {method:"POST"});
+  },
+  async getNotifications():Promise<Array<Record<string,unknown>>> {
+    if(USE_MOCKS) throw new Error("Notifications require connected API");
+    return requestJson("/notifications");
+  },
   async getRuns(): Promise<Array<Record<string, unknown>>> {
     if (USE_MOCKS) return [];
     return requestJson("/runs");
   },
 
+  async setAgentControl(payload: {actor:string; version:number; default_autonomy_level:string; kill_switch_active:boolean; reason:string}): Promise<Record<string, unknown>> {
+    if (USE_MOCKS) throw new Error("Agent control requires connected API");
+    return requestJson("/agent/control", {method:"PUT",body:JSON.stringify(payload)});
+  },
+  async getPlatformHealth(): Promise<Record<string, unknown>> {
+    if (USE_MOCKS) throw new Error("Health requires connected API");
+    return requestJson("/platform/health");
+  },
+  async getCalibration(): Promise<Record<string, unknown>> {
+    if (USE_MOCKS) throw new Error("Calibration requires connected API");
+    return requestJson("/learning/calibration");
+  },
+  async simulatePlan(id: string, payload: {actor:string; plan_id:string; action_id:string; args_digest:string}): Promise<Record<string, unknown>> {
+    if (USE_MOCKS) throw new Error("Simulation requires connected API");
+    return requestJson("/incidents/"+encodeURIComponent(id)+"/simulate-plan", {method:"POST",body:JSON.stringify(payload)});
+  },
+  async getExtensionEvidence(id: string): Promise<{
+    twin_enabled: boolean; synthesis_enabled: boolean; checkpoints_enabled: boolean;
+    advisory_only: boolean; truncated: boolean; withheld_reports: number;
+    twin_reports: Array<Record<string, unknown>>;
+    checkpoint_steps: Array<Record<string, unknown>>;
+    progressive_candidates: Array<{revision_id:string;route:string;target:string}>;
+    offline_status: OfflineStatus;
+  }> {
+    if (USE_MOCKS) throw new Error("Extension evidence requires connected API");
+    return requestJson("/incidents/"+encodeURIComponent(id)+"/extension-evidence");
+  },
+  async getAuditReport(id:string): Promise<Record<string, unknown>> {
+    if (USE_MOCKS) throw new Error("Audit export requires connected API");
+    return requestJson("/incidents/"+encodeURIComponent(id)+"/audit-report");
+  },
   async getAgentControl(): Promise<Record<string, unknown>> {
     if (USE_MOCKS) {
       return {
@@ -238,20 +286,6 @@ export const apiClient = {
       };
     }
     return requestJson("/agent/control");
-  },
-
-  async updateAgentControl(payload: {
-    actor: string;
-    version: number;
-    default_autonomy_level: "L0" | "L1" | "L2" | "L3";
-    kill_switch_active: boolean;
-    reason: string;
-  }): Promise<Record<string, unknown>> {
-    if (USE_MOCKS) throw new Error("Agent control updates require a connected API");
-    return requestJson("/agent/control", {
-      method: "PUT",
-      body: JSON.stringify(payload),
-    });
   },
 
   async getHealthLive(): Promise<{ status: string; instance_id: string }> {
@@ -326,11 +360,8 @@ export const apiClient = {
     params?: RevisionsQueryParams,
   ): Promise<{ revisions: Array<Record<string, unknown>>; sources_searched: string[] }> {
     if (USE_MOCKS) {
-      const filtered = params?.source
-        ? MOCK_REVISIONS.filter((r) => r.source_type === params.source)
-        : MOCK_REVISIONS;
       return {
-        revisions: filtered,
+        revisions: params?.source ? MOCK_REVISIONS.filter(r=>r.source_type===params.source) : MOCK_REVISIONS,
         sources_searched: ["git", "gitops", "k8s_audit", "feature_flag"],
       };
     }

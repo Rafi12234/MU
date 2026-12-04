@@ -365,6 +365,7 @@ export interface PlanActionInputDto {
 
 export interface CreatePlanRequestDto {
   actions: PlanActionInputDto[];
+  progressive_revision_ids?: string[];
   actor: string;
 }
 
@@ -401,7 +402,7 @@ export interface SubmitVerificationRequestDto {
 
 export interface SubmitVerificationResponseDto {
   incident_id: string;
-  status: "VERIFYING" | "PLANNING" | "ESCALATED";
+  status: "VERIFYING" | "PLANNING" | "ESCALATED" | "AWAITING_APPROVAL";
   cause_removed: boolean | null;
   symptom_resolved: boolean | null;
   verified: boolean;
@@ -430,3 +431,14 @@ export interface CorrectionInputDto {
   rationale: string;
   evidence_path_valid?: boolean;
 }
+
+export interface OfflineStatus {
+  configured: Record<string, boolean>;
+  active_learning_model: boolean;
+  automatic_anchor_worker: boolean;
+  model_records: Array<{family:string;version:number;status:string;sha256:string}>;
+  audit_batches: Array<{batch_id:string;status:string;chain_id:number;tx_hash:string|null;
+    block_number:number|null;first_seq:number;last_seq:number;verification_status:string|null}>;
+  truncated: boolean;
+}
+
