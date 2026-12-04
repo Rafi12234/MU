@@ -232,6 +232,7 @@ def incident(id: str, principal: CurrentPrincipal, app: State) -> dict[str, Any]
         configs = repo.list_on(conn, "slo_configs", {"service": row["service_id"]})
         return {
             "incident": incident_dto(row), "attribution": row["attributed_cause"],
+            "actions": repo.list_on(conn, "remediation_actions", {"incident_id": id}),
             "indicator": slo_dto(conn, repo, configs[0])["current_evaluation"] if configs else None,
             "blast_radius": row["blast_radius"] or None,
             "evidence_links": repo.list_on(conn, "incident_observations", {"incident_id": id}),

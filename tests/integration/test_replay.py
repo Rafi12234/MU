@@ -1,0 +1,53 @@
+"""Official fixture replay, idempotency, explicit review and kill switch."""
+import os
+import uuid
+
+import pytest
+from app.adapters.storage.postgres import Database
+from app.api.main import create_app
+from fastapi.testclient import TestClient
+from sqlalchemy.engine import make_url
+
+
+def test_replay_and_control(monkeypatch: pytest.MonkeyPatch) -> None:
+    url = os.getenv("POSTGRES_TEST_URL")
+    if not url:
+        pytest.skip("isolated PostgreSQL integration job required")
+    parsed = make_url(url)
+    assert parsed.host in {"localhost", "127.0.0.1", "::1"}
+    assert parsed.database == "cha_bagan_test"
+    monkeypatch.setenv("AUTH_SIGNING_SECRET", "test-only-secret-0123456789-abcdef")
+    monkeypatch.setenv("AUTH_DEMO_ENABLED", "true")
+    monkeypatch.setenv("REASONING_ADAPTER", "rules")
+    with TestClient(create_app(Database(url))) as client:
+        token = client.post("/auth/switch-role", json={"role": "platform_engineer"}).json()["token"]
+        headers = {"Authorization": "Bearer " + token}
+        run = "replay-" + uuid.uuid4().hex
+        data = {"actor": "platform-demo", "scenario": "A", "run_id": run}
+        response = client.post("/replay", headers=headers, json=data)
+        assert response.status_code == 200, response.text
+        result = response.json()
+        assert result["created"]
+        assert result["incident_ids"]
+        again = client.post("/replay", headers=headers, json=data)
+        assert again.status_code == 200, again.text
+        assert not again.json()["created"]
+        assert again.json()["incident_ids"] == result["incident_ids"]
+        inc = result["incident_ids"][0]
+        analyzed = client.post(f"/incidents/{inc}/analyze", headers=headers,
+                               json={"actor": "platform-demo"})
+        assert analyzed.status_code == 200, analyzed.text
+        assert analyzed.json()["status"] == "NEEDS_REVIEW"
+        before = client.get("/agent/control", headers=headers).json()
+        changed = client.put("/agent/control", headers=headers, json={
+            "actor": "platform-demo", "version": before["version"],
+            "default_autonomy_level": "L3", "kill_switch_active": True, "reason": "test stop",
+        })
+        assert changed.status_code == 200, changed.text
+        assert changed.json()["default_autonomy_level"] == "L0"
+        restored = client.put("/agent/control", headers=headers, json={
+            "actor": "platform-demo", "version": changed.json()["version"],
+            "default_autonomy_level": before["default_autonomy_level"],
+            "kill_switch_active": before["kill_switch_active"], "reason": "restore test state",
+        })
+        assert restored.status_code == 200, restored.text

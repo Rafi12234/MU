@@ -14,6 +14,12 @@ services:
       PROMETHEUS_URL: http://metrics:9090
       LOKI_URL: http://logs:3100
       TEMPO_URL: http://traces:3200
+      OTEL_HTTP_ENDPOINT: http://collector:4318
+      REASONING_ADAPTER: ${REASONING_ADAPTER:-gemini}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+    volumes:
+      - ../../fixtures:/srv/app/fixtures:ro
   api-2:
     build:
       context: ../..
@@ -27,6 +33,12 @@ services:
       PROMETHEUS_URL: http://metrics:9090
       LOKI_URL: http://logs:3100
       TEMPO_URL: http://traces:3200
+      OTEL_HTTP_ENDPOINT: http://collector:4318
+      REASONING_ADAPTER: ${REASONING_ADAPTER:-gemini}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+    volumes:
+      - ../../fixtures:/srv/app/fixtures:ro
   lb:
     image: haproxy:3.0-alpine
     volumes:

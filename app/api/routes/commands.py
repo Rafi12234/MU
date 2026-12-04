@@ -105,6 +105,8 @@ def check_action(
     control = repo.table("global_agent_control")
     global_state = conn.execute(select(control).where(control.c.singleton_id == 1)
                                 .with_for_update()).mappings().one()
+    if global_state["kill_switch_active"]:
+        raise DomainError(ErrorCode.APPROVAL_REQUIRED, "Kill switch active", "Observe only", 409)
     if incident["autonomy_level"] not in {"L2", "L3"}:
         raise DomainError(ErrorCode.APPROVAL_REQUIRED, "Execution autonomy unavailable",
                           "L2 or L3 required", 409)
