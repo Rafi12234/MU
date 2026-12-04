@@ -34,3 +34,6 @@ web/dist/
 
 # Verified official fixture downloads (regenerate using make fixtures)
 fixtures/official/
+
+# Local release evidence (never commit local operator data)
+release-evidence/

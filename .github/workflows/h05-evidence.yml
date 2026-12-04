@@ -1,0 +1,25 @@
+name: H05 release evidence
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  evidence:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv python install 3.12
+      - run: uv sync --extra dev --frozen
+      - run: uv run --no-sync python scripts/release_evidence.py "$GITHUB_SHA"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exact-main-ci-evidence
+          path: release-evidence/ci-evidence.json
+          if-no-files-found: error
