@@ -201,5 +201,13 @@ def test_partition_expansion(
                 expected = {"success": "VERIFIED", "bad_hold": "VERIFICATION_HELD",
                             "concurrent_edit": "HELD"}[outcome]
                 assert steps == [(1, "VERIFIED"), (2, expected)]
+            if outcome == "success" and os.getenv("T04_INTEGRATED_TEST") == "1":
+                from t04_bridge import verify_offline_extension_bridge
+
+                verify_offline_extension_bridge(db, inc)
+                ext = client.get(endpoint + "/extension-evidence", headers=headers)
+                assert ext.status_code == 200, ext.text
+                assert ext.json()["offline_status"]["audit_batches"]
+                assert ext.json()["offline_status"]["active_learning_model"] is False
     finally:
         db.close()

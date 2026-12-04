@@ -12,6 +12,7 @@ import type {
   IncidentDetailDto,
   IncidentsQueryParams,
   IncidentSummaryDto,
+  OfflineStatus,
   ObservationsDto,
   ObservationsQueryParams,
   PatchIncidentRequestDto,
@@ -257,6 +258,7 @@ export const apiClient = {
     twin_reports: Array<Record<string, unknown>>;
     checkpoint_steps: Array<Record<string, unknown>>;
     progressive_candidates: Array<{revision_id:string;route:string;target:string}>;
+    offline_status: OfflineStatus;
   }> {
     if (USE_MOCKS) throw new Error("Extension evidence requires connected API");
     return requestJson("/incidents/"+encodeURIComponent(id)+"/extension-evidence");
