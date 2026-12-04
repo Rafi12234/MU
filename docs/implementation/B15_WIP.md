@@ -29,3 +29,27 @@ A single bounded provider call uses only typed server-supplied scope/evidence/kn
 ## Evidence display
 
 Authenticated, bounded per-incident extension evidence projection and connected recovery panel. The projection excludes ciphertext, nonce, key ID and raw config values from checkpoint steps; report data is privacy-filtered. Displays simulated baseline/candidate, risk and assumptions, and recorded step state without implying authorization or real recovery. No activation controls. Integration test checks authenticated step visibility with flags off/on and no encrypted material. Full UI tests remain T04 scope.
+
+
+## Consolidated fixture integration follow-up
+
+The connected simulation endpoint derives an immutable snapshot from stored first-attempt
+requests and the exact proposed connection-limit revision. Unknown queue, capacity and
+service-time assumptions force INCONCLUSIVE; the report cannot authorize a write. To install
+the locked optional dependencies in Docker, set B15_INSTALL_EXTENSIONS=true and rebuild.
+The feature flags themselves remain false.
+
+Progressive planning accepts only explicit separately observed non-Git fixture partitions
+with linked revisions and route errors, distinct targets/routes and a common recorded group.
+The isolated fixture file must contain the exact revision of each seeded scope. Each new
+step needs its own approval, encrypted checkpoint, current version and earlier verified hold.
+A single atomic file lock checks earlier scopes and the new version before effect. Final
+closure requires all scoped and service-wide recovery evidence. Known incident-state rollback
+compensation is not assumed safe: failed recovery escalates and preserves history rather than
+restoring a known broken value. This is not a production partition adapter or compensating
+Git PR. Current pinned fixture ingestion does not establish such partition metadata; the
+integration tests seed it explicitly in an isolated database. Trusted Q-011 non-change
+composition and numeric mutation remain disabled/unavailable. G5 and full X01/X02 acceptance
+remain open pending actual evidence. No CI result is claimed for this change before it runs.
+
+Pre-push offline smoke on exact staged snapshot and simulator sources (structural domain/persistence doubles): successful expansion, duplicate replay and concurrent version refusal passed. Focused pytest: 3 passed, 1 skipped (SimPy not installed locally); full PostgreSQL and locked dependency checks are delegated to CI.

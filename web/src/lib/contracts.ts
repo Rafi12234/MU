@@ -365,6 +365,7 @@ export interface PlanActionInputDto {
 
 export interface CreatePlanRequestDto {
   actions: PlanActionInputDto[];
+  progressive_revision_ids?: string[];
   actor: string;
 }
 
@@ -401,7 +402,7 @@ export interface SubmitVerificationRequestDto {
 
 export interface SubmitVerificationResponseDto {
   incident_id: string;
-  status: "VERIFYING" | "PLANNING" | "ESCALATED";
+  status: "VERIFYING" | "PLANNING" | "ESCALATED" | "AWAITING_APPROVAL";
   cause_removed: boolean | null;
   symptom_resolved: boolean | null;
   verified: boolean;

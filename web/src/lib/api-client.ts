@@ -247,11 +247,16 @@ export const apiClient = {
     if (USE_MOCKS) throw new Error("Calibration requires connected API");
     return requestJson("/learning/calibration");
   },
+  async simulatePlan(id: string, payload: {actor:string; plan_id:string; action_id:string; args_digest:string}): Promise<Record<string, unknown>> {
+    if (USE_MOCKS) throw new Error("Simulation requires connected API");
+    return requestJson("/incidents/"+encodeURIComponent(id)+"/simulate-plan", {method:"POST",body:JSON.stringify(payload)});
+  },
   async getExtensionEvidence(id: string): Promise<{
     twin_enabled: boolean; synthesis_enabled: boolean; checkpoints_enabled: boolean;
     advisory_only: boolean; truncated: boolean; withheld_reports: number;
     twin_reports: Array<Record<string, unknown>>;
     checkpoint_steps: Array<Record<string, unknown>>;
+    progressive_candidates: Array<{revision_id:string;route:string;target:string}>;
   }> {
     if (USE_MOCKS) throw new Error("Extension evidence requires connected API");
     return requestJson("/incidents/"+encodeURIComponent(id)+"/extension-evidence");

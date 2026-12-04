@@ -3,6 +3,15 @@ on:
   push:
     paths:
       - 'extensions/twin/**'
+      - 'app/adapters/storage/twin_snapshot.py'
+      - 'app/adapters/storage/progressive.py'
+      - 'app/api/routes/extensions.py'
+      - 'app/api/routes/commands.py'
+      - 'app/api/routes/verification.py'
+      - 'app/worker/runner.py'
+      - 'app/adapters/git_remediation/simulated.py'
+      - 'tests/unit/test_b15_snapshot.py'
+      - 'tests/integration/test_b15_progressive.py'
       - 'app/adapters/reasoning/synthesis.py'
       - 'app/adapters/storage/checkpoint_store.py'
       - 'app/extension_flags.py'
@@ -19,6 +28,15 @@ on:
   pull_request:
     paths:
       - 'extensions/twin/**'
+      - 'app/adapters/storage/twin_snapshot.py'
+      - 'app/adapters/storage/progressive.py'
+      - 'app/api/routes/extensions.py'
+      - 'app/api/routes/commands.py'
+      - 'app/api/routes/verification.py'
+      - 'app/worker/runner.py'
+      - 'app/adapters/git_remediation/simulated.py'
+      - 'tests/unit/test_b15_snapshot.py'
+      - 'tests/integration/test_b15_progressive.py'
       - 'app/adapters/reasoning/synthesis.py'
       - 'app/adapters/storage/checkpoint_store.py'
       - 'app/extension_flags.py'
@@ -59,9 +77,9 @@ jobs:
       - run: uv python install 3.12
       - run: uv sync --extra dev --extra extensions --frozen
       - run: uv run --no-sync python -c "import simpy"
-      - run: uv run --no-sync ruff check extensions app/adapters/storage/twin_store.py tests/unit/test_b15_foundation.py tests/unit/test_b15_synthesis.py tests/unit/test_b15_flags.py tests/integration/test_b15_storage.py
+      - run: uv run --no-sync ruff check app extensions tests
       - run: uv run --no-sync mypy app extensions
-      - run: uv run --no-sync pytest -q -rs tests/unit/test_b15_foundation.py tests/unit/test_b15_synthesis.py tests/unit/test_b15_flags.py
+      - run: uv run --no-sync pytest -q -rs tests/unit/test_b15_foundation.py tests/unit/test_b15_synthesis.py tests/unit/test_b15_flags.py tests/unit/test_b15_snapshot.py
       - run: uv run --no-sync alembic upgrade head
       - run: uv run --no-sync python -m app.adapters.storage.seed
-      - run: uv run --no-sync pytest -q -rs tests/integration/test_b15_storage.py tests/integration/test_recovery_worker.py
+      - run: uv run --no-sync pytest -q -rs tests/integration/test_b15_storage.py tests/integration/test_recovery_worker.py tests/integration/test_b15_progressive.py

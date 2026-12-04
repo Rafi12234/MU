@@ -16,6 +16,7 @@ from app.adapters.storage.checkpoint_store import (
 )
 from app.adapters.storage.outbox import Outbox
 from app.adapters.storage.postgres import Database
+from app.adapters.storage.progressive import validate_partition_plan
 from app.adapters.storage.repositories import Repositories
 from app.api.auth import Principal
 from app.api.routes.commands import action_from, check_action, locked, transition
@@ -51,6 +52,7 @@ class Worker:
             principal = Principal("fixture-worker", Role.SRE)
             table = self.repo.table("remediation_actions")
             checkpoint = job["payload"].get("checkpoint_id")
+            outcome = None
             try:
                 if self.simulator is None:
                     raise ValueError("Fixture simulator not configured")
@@ -68,8 +70,17 @@ class Worker:
                     if run["adapter_mode"] != "fixture":
                         raise ValueError("Live remediation disabled")
                     self.simulator.dry_run(domain)
-                    outcome = self.simulator.execute(domain)
+                    if domain.args.get("progressive_step") is not None:
+                        if checkpoint is None:
+                            raise ValueError("Progressive action requires checkpoint")
+                        previous = validate_partition_plan(conn, self.repo, incident, action)
+                        outcome = self.simulator.execute_progressive(
+                            domain, tuple(action_from(prior) for prior in previous),
+                        )
+                    else:
+                        outcome = self.simulator.execute(domain)
                 if checkpoint is not None:
+                    self.simulator.verify_effect(domain)
                     mark_applied_on(conn, domain, checkpoint, outcome)
                     event_on(conn, incident["id"], HistoryEventType.STEP_APPLIED, principal,
                              "Scoped fixture receipt reconciled; verification pending", {},
@@ -87,13 +98,18 @@ class Worker:
                     event_on(conn, incident["id"], HistoryEventType.EXPANSION_HELD, principal,
                              "No further checkpointed effect authorized", {},
                              {"checkpoint_id": checkpoint})
+                known_effect = checkpoint is not None and outcome is not None
                 conn.execute(update(table).where(table.c.id == action["id"]).values(
-                    execution_state="REFUSED", outcome_payload={"mode": "simulated",
-                                                               "reason": "Safety refusal"},
+                    execution_state="EXECUTED" if known_effect else "REFUSED",
+                    outcome_payload=outcome if known_effect else {
+                        "mode": "simulated", "reason": "Safety refusal",
+                    },
                 ))
                 after = transition(conn, self.repo, incident, "ESCALATED")
-                event_on(conn, incident["id"], HistoryEventType.ACTION_REFUSED, principal,
-                         "Worker refused unsupported or unsafe effect", incident, after)
+                event_on(conn, incident["id"], HistoryEventType.ACTION_EXECUTED if known_effect
+                         else HistoryEventType.ACTION_REFUSED, principal,
+                         "Recorded effect requires human reconciliation" if known_effect
+                         else "Worker refused unsupported or unsafe effect", incident, after)
                 state, error = "FAILED", "safety_refusal"
             conn.execute(text("""
                 UPDATE outbox_jobs SET state=:state, lease_owner=NULL, lease_expires_at=NULL,

@@ -1,16 +1,18 @@
 """Verification derives both dimensions from persisted evidence, not client claims."""
 from __future__ import annotations
 
+import math
 from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
 from fastapi import APIRouter
 from pydantic import Field
-from sqlalchemy import select
+from sqlalchemy import select, text, update
 from sqlalchemy.engine import Connection
 
 from app.adapters.storage.checkpoint_store import mark_verified_on
+from app.adapters.storage.progressive import preceding_verified
 from app.adapters.storage.repositories import Repositories
 from app.api.auth import CurrentPrincipal
 from app.api.routes.commands import Command, locked, new_id, require_actor, transition
@@ -22,6 +24,7 @@ from app.core.domain.errors import (
     VerificationRequiredError,
 )
 from app.core.stages.verify import verify_recovery
+from app.extension_flags import load_b15_flags
 
 router = APIRouter()
 
@@ -39,12 +42,17 @@ class VerificationInput(Command):
 
 def observed(
     conn: Connection, repo: Repositories, run: dict[str, Any], service: str,
+    route: str | None = None,
 ) -> tuple[Decimal | None, Decimal, int, list[str]]:
     table = repo.table("request_observations")
-    rows = conn.execute(select(table).where(
+    stmt = select(table).where(
         table.c.run_id == run["run_id"], table.c.service == service,
         table.c.timestamp >= run["window_start"], table.c.timestamp < run["window_end"],
-    ).order_by(table.c.timestamp, table.c.id).limit(100001)).mappings().all()
+    )
+    if route is not None:
+        stmt = stmt.where(table.c.route == route)
+    rows = conn.execute(stmt.order_by(table.c.timestamp, table.c.id)
+                        .limit(100001)).mappings().all()
     if len(rows) > 100000:
         raise InvalidInputError("Verification data too large", "Use bounded window")
     eligible = [r for r in rows if not r["is_canary"] and not r["mesh_rejected"]
@@ -61,6 +69,39 @@ def observed(
     return sli, coverage, seconds, [r["id"] for r in unique.values()]
 
 
+def observed_load(
+    conn: Connection, repo: Repositories, run: dict[str, Any], service: str, route: str,
+) -> tuple[int, Decimal] | None:
+    table = repo.table("request_observations")
+    rows = conn.execute(select(table).where(
+        table.c.run_id == run["run_id"], table.c.service == service, table.c.route == route,
+        table.c.timestamp >= run["window_start"], table.c.timestamp < run["window_end"],
+        ~table.c.is_canary, ~table.c.mesh_rejected,
+    ).order_by(table.c.timestamp, table.c.id).limit(100001)).mappings().all()
+    if len(rows) > 100000:
+        raise InvalidInputError("Verification load too large", "Use bounded window")
+    first = {r["request_identity"] or r["raw_req_id"]: r for r in rows
+             if r["attempt_number"] == 1}
+    if not first:
+        return None
+    latencies = sorted(r["latency_ms"] for r in first.values())
+    p99 = latencies[math.ceil(len(latencies) * 0.99) - 1]
+    return int(p99), Decimal(len(rows)) / Decimal(len(first))
+
+
+def no_load_regression(
+    conn: Connection, repo: Repositories, initial: dict[str, Any], later: dict[str, Any],
+    service: str, route: str, latency_target_ms: int | None,
+) -> bool:
+    before = observed_load(conn, repo, initial, service, route)
+    after = observed_load(conn, repo, later, service, route)
+    return bool(
+        before is not None and after is not None
+        and after[0] <= before[0] and after[1] <= before[1]
+        and (latency_target_ms is None or after[0] <= latency_target_ms)
+    )
+
+
 @router.post("/incidents/{id}/verification")
 def verify(id: str, payload: VerificationInput, principal: CurrentPrincipal,
            app: State) -> dict[str, Any]:
@@ -74,7 +115,8 @@ def verify(id: str, payload: VerificationInput, principal: CurrentPrincipal,
         action_table = repo.table("remediation_actions")
         action = conn.execute(select(action_table).where(
             action_table.c.incident_id == id, action_table.c.execution_state == "EXECUTED",
-        ).order_by(action_table.c.created_at.desc(), action_table.c.id.desc())
+        ).order_by(action_table.c.created_at.desc(), action_table.c.action_number.desc(),
+                  action_table.c.id.desc())
             .limit(1)).mappings().one_or_none()
         if action is None:
             raise VerificationRequiredError("No executed action", "Observe recovery after action")
@@ -86,8 +128,26 @@ def verify(id: str, payload: VerificationInput, principal: CurrentPrincipal,
             or after_run["run_id"] == initial["run_id"]
         ):
             raise InvalidInputError("Invalid verification run", "Use later distinct fixture run")
-        before, _, _, _ = observed(conn, repo, initial, row["service_id"])
-        after, coverage, seconds, evidence = observed(conn, repo, after_run, row["service_id"])
+        route = action["args"].get("progressive_route")
+        following = None
+        if route is not None:
+            preceding_verified(conn, repo, dict(action))
+            previous_end = conn.execute(text("""
+                SELECT max(v.evaluation_window_end) FROM verifications v
+                JOIN remediation_actions a ON a.id=v.action_id
+                WHERE a.plan_id=:plan AND a.action_number<:number
+                AND v.verification_status='VERIFIED'
+            """), {"plan": action["plan_id"], "number": action["action_number"]}).scalar_one()
+            if previous_end is not None and after_run["window_start"] < previous_end:
+                raise InvalidInputError("Overlapping hold window", "Use fresh step observations")
+            following = conn.execute(select(action_table).where(
+                action_table.c.plan_id == action["plan_id"],
+                action_table.c.action_number == action["action_number"] + 1,
+            )).mappings().one_or_none()
+        before, _, _, _ = observed(conn, repo, initial, row["service_id"], route)
+        after, coverage, seconds, evidence = observed(
+            conn, repo, after_run, row["service_id"], route,
+        )
         original = repo.get_on(conn, "config_revisions", id=action["args"]["revision_id"])
         revisions = repo.table("config_revisions")
         restored = conn.execute(select(revisions).where(
@@ -114,6 +174,45 @@ def verify(id: str, payload: VerificationInput, principal: CurrentPrincipal,
         # Require every observed eligible request across the hold to be successful.
         # This conservative initial fixture gate cannot hide transient regressions.
         verified = verified and after == Decimal(1)
+        if route is not None:
+            verified = verified and no_load_regression(
+                conn, repo, initial, after_run, row["service_id"], route,
+                config["latency_target_ms"],
+            )
+        if route is not None and following is None:
+            # Require all earlier scopes again and service-wide health at the final hold.
+            full_sli, full_coverage, full_seconds, full_evidence = observed(
+                conn, repo, after_run, row["service_id"],
+            )
+            verified = (verified and full_sli == Decimal(1)
+                        and full_coverage >= Decimal("0.95") and full_seconds >= 120)
+            evidence = list(dict.fromkeys(evidence + full_evidence))
+            for prior in preceding_verified(conn, repo, dict(action)):
+                previous_revision = repo.get_on(
+                    conn, "config_revisions", id=prior["args"]["revision_id"],
+                )
+                previous_scope = conn.execute(select(revisions).where(
+                    revisions.c.run_id == after_run["run_id"],
+                    revisions.c.object_kind == previous_revision["object_kind"],
+                    revisions.c.object_name == previous_revision["object_name"],
+                    revisions.c.field == previous_revision["field"],
+                ).limit(2)).mappings().all()
+                prior_sli, prior_coverage, prior_seconds, prior_evidence = observed(
+                    conn, repo, after_run, row["service_id"], prior["args"]["progressive_route"],
+                )
+                verified = (
+                    verified and len(previous_scope) == 1
+                    and previous_scope[0]["current_value"] == prior["args"]["previous_value"]
+                    and prior_sli == Decimal(1) and prior_coverage >= Decimal("0.95")
+                    and prior_seconds >= 120
+                    and no_load_regression(
+                        conn, repo, initial, after_run, row["service_id"],
+                        prior["args"]["progressive_route"], config["latency_target_ms"],
+                    )
+                )
+                if len(previous_scope) == 1:
+                    prior_evidence.append(previous_scope[0]["id"])
+                evidence = list(dict.fromkeys(evidence + prior_evidence))
         repo.insert_on(conn, "verifications", {
             "id": new_id("VER"), "incident_id": id, "action_id": action["id"],
             "cause_removed": cause, "symptom_resolved": result.symptom_resolved,
@@ -138,6 +237,32 @@ def verify(id: str, payload: VerificationInput, principal: CurrentPrincipal,
                                 "symptom_resolved": result.symptom_resolved,
                                 "verification_run_id": after_run["run_id"],
                             })
+        if route is not None and verified and following is not None:
+            global_stop = conn.execute(text("""
+                SELECT kill_switch_active FROM global_agent_control
+                WHERE singleton_id=1 FOR UPDATE
+            """)).scalar_one()
+            if (load_b15_flags().checkpoints and not global_stop
+                    and not row["kill_switch_active"] and row["autonomy_level"] in {"L2", "L3"}):
+                plans = repo.table("remediation_plans")
+                conn.execute(update(plans).where(plans.c.id == action["plan_id"])
+                             .values(approval_state="PENDING"))
+                planning = transition(conn, repo, row, "PLANNING")
+                event_on(conn, id, HistoryEventType.STAGE_TRANSITIONED, principal,
+                         "Verified partition; new scope needs fresh exact approval", row, planning)
+                row = transition(conn, repo, planning, "AWAITING_APPROVAL")
+                event_on(conn, id, HistoryEventType.APPROVAL_REQUESTED, principal,
+                         "Next partition awaits approval", planning, row)
+            else:
+                event_on(conn, id, HistoryEventType.EXPANSION_HELD, principal,
+                         "Expansion held by flags, autonomy or stop", {}, {})
+        elif (route is not None and not verified
+              and result.hold_satisfied and result.coverage_satisfied):
+            # The pre-rollback state was the known incident state, not a proven safe undo.
+            old = row
+            row = transition(conn, repo, row, "ESCALATED")
+            event_on(conn, id, HistoryEventType.INCIDENT_ESCALATED, principal,
+                     "Partition recovery failed; no proven safe compensating state", old, row)
         return {"incident_id": id, "status": row["status"], "cause_removed": cause,
                 "symptom_resolved": result.symptom_resolved, "verified": verified,
                 "metastable_storm_detected": result.metastable_storm_detected,
@@ -159,7 +284,8 @@ def close(id: str, payload: CloseInput, principal: CurrentPrincipal,
         actions = repo.table("remediation_actions")
         executed = conn.execute(select(actions).where(
             actions.c.incident_id == id, actions.c.execution_state == "EXECUTED",
-        ).order_by(actions.c.created_at.desc(), actions.c.id.desc())
+        ).order_by(actions.c.created_at.desc(), actions.c.action_number.desc(),
+                  actions.c.id.desc())
             .limit(1)).mappings().one_or_none()
         table = repo.table("verifications")
         latest = conn.execute(select(table).where(table.c.incident_id == id)
@@ -173,6 +299,13 @@ def close(id: str, payload: CloseInput, principal: CurrentPrincipal,
             raise VerificationRequiredError(
                 "Closure refused", "Latest action must have independently verified recovery"
             )
+        if executed["args"].get("progressive_step") is not None:
+            preceding_verified(conn, repo, dict(executed))
+            pending = conn.execute(select(actions.c.id).where(
+                actions.c.plan_id == executed["plan_id"], actions.c.execution_state != "EXECUTED",
+            ).limit(1)).scalar_one_or_none()
+            if pending is not None:
+                raise VerificationRequiredError("Progressive plan incomplete", "Verify every scope")
         after = transition(conn, repo, row, "RESOLVED")
         event_id = event_on(conn, id, HistoryEventType.INCIDENT_RESOLVED, principal,
                             payload.note, row, after)

@@ -5,6 +5,8 @@ services:
     build:
       context: ../..
       dockerfile: infra/compose/Dockerfile.api
+      args:
+        B15_INSTALL_EXTENSIONS: ${B15_INSTALL_EXTENSIONS:-false}
     environment:
       API_INSTANCE_ID: api-1
       POSTGRES_URL: ${POSTGRES_URL:-}
@@ -27,6 +29,8 @@ services:
     build:
       context: ../..
       dockerfile: infra/compose/Dockerfile.api
+      args:
+        B15_INSTALL_EXTENSIONS: ${B15_INSTALL_EXTENSIONS:-false}
     environment:
       API_INSTANCE_ID: api-2
       POSTGRES_URL: ${POSTGRES_URL:-}
@@ -100,6 +104,8 @@ services:
     build:
       context: ../..
       dockerfile: infra/compose/Dockerfile.api
+      args:
+        B15_INSTALL_EXTENSIONS: ${B15_INSTALL_EXTENSIONS:-false}
     command: ["/srv/app/.venv/bin/python", "-m", "app.worker.runner"]
     environment:
       POSTGRES_URL: ${POSTGRES_URL:-}
@@ -112,6 +118,8 @@ services:
     build:
       context: ../..
       dockerfile: infra/compose/Dockerfile.api
+      args:
+        B15_INSTALL_EXTENSIONS: ${B15_INSTALL_EXTENSIONS:-false}
     command: ["/srv/app/.venv/bin/uvicorn", "app.worker.observer:app", "--host", "0.0.0.0", "--port", "8000"]
     environment:
       POSTGRES_URL: ${POSTGRES_URL:-}

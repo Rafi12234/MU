@@ -4,11 +4,17 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter
+from pydantic import Field
 from sqlalchemy import text
 
 from app.adapters.storage.privacy_sanitizer import Denied, sanitize_for_purpose
+from app.adapters.storage.progressive import eligible_partitions
+from app.adapters.storage.twin_snapshot import load_snapshot
+from app.adapters.storage.twin_store import record_rollback_simulation
 from app.api.auth import CurrentPrincipal
+from app.api.routes.commands import Command, locked, require_actor
 from app.api.routes.read import State
+from app.core.domain.errors import InvalidInputError
 from app.extension_flags import load_b15_flags
 
 router = APIRouter()
@@ -34,7 +40,8 @@ def extension_evidence(id: str, principal: CurrentPrincipal, app: State) -> dict
     repo = app.repositories()
     flags = load_b15_flags()
     with repo.db.engine.connect() as conn:
-        repo.get_on(conn, "incidents", id=id)
+        incident = repo.get_on(conn, "incidents", id=id)
+        partitions = eligible_partitions(conn, repo, incident) if flags.checkpoints else []
         reports = conn.execute(text("""
             SELECT id,action_id,snapshot_id,target_revision,simulator_version,
                    baseline_metrics,candidate_metrics,risk_result,assumptions,seeds,
@@ -69,5 +76,45 @@ def extension_evidence(id: str, principal: CurrentPrincipal, app: State) -> dict
         "twin_reports": output,
         "withheld_reports": min(100, len(reports)) - len(output),
         "checkpoint_steps": [dict(row) for row in steps[:100]],
+        "progressive_candidates": partitions,
         "truncated": len(reports) > 100 or len(steps) > 100,
     }
+
+
+class SimulateInput(Command):
+    plan_id: str = Field(min_length=1, max_length=100)
+    action_id: str = Field(min_length=1, max_length=100)
+    args_digest: str = Field(pattern=r"^[0-9a-f]{64}$")
+    snapshot_id: str | None = Field(default=None, max_length=100)
+
+
+@router.post("/incidents/{id}/simulate-plan")
+def simulate_plan(id: str, payload: SimulateInput, principal: CurrentPrincipal,
+                  app: State) -> dict[str, Any]:
+    """Read-only toward fixture state; only an advisory report is persisted."""
+    principal.require("plan:write")
+    require_actor(principal, payload.actor)
+    if not load_b15_flags().twin:
+        raise InvalidInputError("Twin disabled", "Enable only in isolated fixture mode")
+    repo = app.repositories()
+    with repo.db.transaction() as conn:
+        incident = locked(conn, repo, id)
+        action = repo.get_on(conn, "remediation_actions", id=payload.action_id,
+                             incident_id=id, plan_id=payload.plan_id)
+        if action["args_digest"] != payload.args_digest:
+            raise InvalidInputError("Action changed", "Refresh exact proposed action")
+        try:
+            snapshot, candidate = load_snapshot(conn, repo, incident, action)
+            if payload.snapshot_id is not None and payload.snapshot_id != snapshot.snapshot_id:
+                raise ValueError("Snapshot changed")
+            saved = record_rollback_simulation(
+                conn, repo, incident_id=id, plan_id=payload.plan_id, action_id=payload.action_id,
+                expected_args_digest=payload.args_digest, snapshot=snapshot, candidate=candidate,
+                enabled=True,
+            )
+        except (ValueError, ImportError, TypeError) as exc:
+            raise InvalidInputError(
+                "Simulation unavailable", "Unsupported or insufficient fixture snapshot",
+            ) from exc
+        return {"id": saved["id"], "snapshot_id": saved["snapshot_id"],
+                "risk_result": saved["risk_result"], "advisory_only": True}

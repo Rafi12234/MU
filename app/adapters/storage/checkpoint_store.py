@@ -19,6 +19,13 @@ def checkpoint_id(action: RemediationAction) -> str:
     return "CP-" + action.action_id
 
 
+def _step(action: RemediationAction) -> int:
+    value = action.args.get("progressive_step", 1)
+    if type(value) is not int or not 1 <= value <= 7:
+        raise ValueError("Invalid checkpoint step")
+    return value
+
+
 def _scope(action: RemediationAction) -> str:
     if action.action != "roll_back":
         raise ValueError("Checkpoint adapter supports scoped rollback only")
@@ -59,8 +66,9 @@ def create_checkpoint_on(conn: Connection, action: RemediationAction) -> str:
     conn.execute(text("""
         INSERT INTO progress_steps (id,checkpoint_id,step_number,scope,args_digest,
                                     status,hold_seconds)
-        VALUES (:step,:id,1,:scope,:digest,'PENDING',120)
-    """), {"step": identifier + "-1", "id": identifier, "scope": scope, "digest": digest})
+        VALUES (:step,:id,:number,:scope,:digest,'PENDING',120)
+    """), {"step": identifier + "-" + str(_step(action)), "id": identifier,
+           "number": _step(action), "scope": scope, "digest": digest})
     return identifier
 
 
@@ -71,8 +79,9 @@ def validate_checkpoint_on(
     row = conn.execute(text("""
         SELECT c.*,s.status,s.scope,s.args_digest
         FROM checkpoints c JOIN progress_steps s ON s.checkpoint_id=c.id
-        WHERE c.id=:id AND c.action_id=:action AND s.step_number=1 FOR UPDATE OF c,s
-    """), {"id": identifier, "action": action.action_id}).mappings().one_or_none()
+        WHERE c.id=:id AND c.action_id=:action AND s.step_number=:number FOR UPDATE OF c,s
+    """), {"id": identifier, "action": action.action_id,
+           "number": _step(action)}).mappings().one_or_none()
     digest = compute_args_digest(action)
     if (row is None or identifier != checkpoint_id(action)
             or row["status"] != "PENDING" or row["target_id"] != _scope(action)
@@ -113,7 +122,7 @@ def mark_applied_on(
     ).encode()).hexdigest()
     count = conn.execute(text("""
         UPDATE progress_steps SET status='APPLIED',outcome=CAST(:outcome AS jsonb)
-        WHERE checkpoint_id=:id AND step_number=1 AND status='PENDING'
+        WHERE checkpoint_id=:id AND status='PENDING'
     """), {"id": identifier, "outcome": json.dumps({"receipt_digest": fingerprint})}).rowcount
     if count != 1:
         raise ValueError("Checkpoint step not pending")
@@ -130,7 +139,7 @@ def mark_verified_on(conn: Connection, action_id: str, *, verified: bool) -> str
     row = conn.execute(text("""
         UPDATE progress_steps s SET status=:status
         FROM checkpoints c WHERE s.checkpoint_id=c.id AND c.action_id=:action
-        AND s.step_number=1 AND s.status IN ('APPLIED','VERIFICATION_HELD','VERIFIED')
+        AND s.status IN ('APPLIED','VERIFICATION_HELD','VERIFIED')
         RETURNING c.id
     """), {"action": action_id, "status": "VERIFIED" if verified else "VERIFICATION_HELD"
            }).scalar_one_or_none()
