@@ -1,7 +1,6 @@
+from app.api.main import app
 from fastapi.testclient import TestClient
 from pytest import MonkeyPatch
-
-from app.api.main import app
 
 
 def test_liveness_does_not_require_database(monkeypatch: MonkeyPatch) -> None:
