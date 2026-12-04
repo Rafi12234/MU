@@ -28,14 +28,18 @@ class AuditStore:
         if not stream or any(event.stream_id != stream for event in events):
             raise ValueError("Append must contain exactly one event stream")
         # Serialize allocation and stream sequence checks. Caller locks aggregate first.
-        conn.execute(text("SELECT last_seq FROM audit_sequence_state WHERE singleton_id=1 FOR UPDATE"))
+        conn.execute(text(
+            "SELECT last_seq FROM audit_sequence_state WHERE singleton_id=1 FOR UPDATE"
+        ))
         previous = int(conn.execute(text(
             "SELECT coalesce(max(stream_seq),0) FROM domain_events WHERE stream_id=:stream"
         ), {"stream": stream}).scalar_one())
         if expected_version is not None and expected_version != previous:
             raise InvalidStateTransitionError("Stale event stream", "Reload current stream version")
         if any(event.sequence != previous + i + 1 for i, event in enumerate(events)):
-            raise InvalidStateTransitionError("Invalid event sequence", "Expected contiguous stream")
+            raise InvalidStateTransitionError(
+                "Invalid event sequence", "Expected contiguous stream"
+            )
         first = int(conn.execute(text("SELECT mu_allocate_audit_range(:count)"),
                                  {"count": len(events)}).scalar_one())
         for i, event in enumerate(events):

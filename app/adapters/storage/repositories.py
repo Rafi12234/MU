@@ -118,8 +118,12 @@ class Repositories:
         ).returning(*table.c)).mappings().one_or_none()
         if row is not None:
             return dict(row), False
-        previous = self.get_on(conn, "remediation_actions", idempotency_key=values["idempotency_key"])
+        previous = self.get_on(
+            conn, "remediation_actions", idempotency_key=values["idempotency_key"]
+        )
         for key in ("incident_id", "plan_id", "id", "args_digest", "action", "target"):
             if previous[key] != values[key]:
-                raise InvalidStateTransitionError("Idempotency conflict", "Key belongs to other action")
+                raise InvalidStateTransitionError(
+                    "Idempotency conflict", "Key belongs to other action"
+                )
         return previous, True

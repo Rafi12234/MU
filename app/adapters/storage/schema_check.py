@@ -40,7 +40,9 @@ def check_schema(db: Database) -> list[str]:
             "global_agent_control": {"singleton_id"},
         }.items():
             if table in tables:
-                columns = {column["name"] for column in inspector.get_columns(table, schema="public")}
+                columns = {
+                    column["name"] for column in inspector.get_columns(table, schema="public")
+                }
                 missing.extend(f"{table}.{name}" for name in sorted(expected_columns - columns))
     return missing
 

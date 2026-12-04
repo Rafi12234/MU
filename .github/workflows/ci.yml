@@ -58,7 +58,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd 'pg_isready -U ci_test -d cha_bagan_test'
+          --health-cmd "pg_isready -U ci_test -d cha_bagan_test"
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       POSTGRES_URL: postgresql+psycopg://ci_test:ci_test_only@localhost:5432/cha_bagan_test

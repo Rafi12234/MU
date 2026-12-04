@@ -19,8 +19,14 @@ def upgrade() -> None:
             "Verify existing schema and explicitly baseline it; do not recreate tables."
         )
     root = Path(__file__).resolve().parents[1]
-    conn.exec_driver_sql((root / "schema.sql").read_text(encoding="utf-8"))
-    conn.exec_driver_sql((root / "seed.sql").read_text(encoding="utf-8"))
+    conn.exec_driver_sql(
+        (root / "schema.sql").read_text(encoding="utf-8"),
+        execution_options={"no_parameters": True},
+    )
+    conn.exec_driver_sql(
+        (root / "seed.sql").read_text(encoding="utf-8"),
+        execution_options={"no_parameters": True},
+    )
 
 
 def downgrade() -> None:

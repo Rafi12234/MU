@@ -28,7 +28,10 @@ class Outbox:
         if row is None:
             row = conn.execute(text("SELECT * FROM outbox_jobs WHERE dispatch_key=:key"),
                                {"key": dispatch_key}).mappings().one()
-            if row["event_id"] != event_id or row["job_type"] != job_type or row["payload"] != payload:
+            if (
+                row["event_id"] != event_id or row["job_type"] != job_type
+                or row["payload"] != payload
+            ):
                 raise ValueError("Conflicting outbox dispatch key")
         return dict(row)
 
