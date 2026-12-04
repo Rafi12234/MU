@@ -11,7 +11,7 @@ test("mock recovery cannot propose or close", async ()=>{
   render(<AppProviders><App/></AppProviders>);
   expect(await screen.findByText("Recovery ladder")).toBeInTheDocument();
   expect(screen.getByText("Propose scoped rollback")).toBeDisabled();
-  fireEvent.click(screen.getByRole("link",{name:"Verification",exact:true}));
+  fireEvent.click(screen.getByRole("link",{name:/^Verification$/}));
   fireEvent.click(await screen.findByRole("link",{name:"INC-001"}));
   expect(await screen.findByText("Close verified incident")).toBeDisabled();
 });
