@@ -12,7 +12,7 @@ from app.adapters.reasoning.bounded import ModelReply
 class GeminiTransport:
     def __init__(self, key: str | None = None, model: str | None = None) -> None:
         key = key or os.getenv("GEMINI_API_KEY")
-        self.model = model or os.getenv("GEMINI_MODEL", "")
+        self.model: str = model or os.getenv("GEMINI_MODEL") or ""
         if not key or not self.model:
             raise ValueError("Configure GEMINI_API_KEY and GEMINI_MODEL privately")
         self.client = genai.Client(api_key=key, http_options=types.HttpOptions(timeout=20000))
