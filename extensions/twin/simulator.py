@@ -38,11 +38,11 @@ class Snapshot:
                 raise ValueError("Integer model bound exceeded")
         if min(self.connections, self.downstream_capacity, self.horizon_seconds) < 1:
             raise ValueError("Positive capacity and horizon required")
-        for value, maximum in ((self.arrival_rate, 200), (self.mean_service_seconds, 30),
-                               (self.timeout_seconds, 30), (self.backoff_seconds, 30)):
-            if type(value) not in (int, float) or not math.isfinite(value):
+        for numeric, maximum in ((self.arrival_rate, 200), (self.mean_service_seconds, 30),
+                                 (self.timeout_seconds, 30), (self.backoff_seconds, 30)):
+            if type(numeric) not in (int, float) or not math.isfinite(numeric):
                 raise ValueError("Finite numeric model inputs required")
-            if not 0 < value <= maximum:
+            if not 0 < numeric <= maximum:
                 raise ValueError("Numeric model bound exceeded")
         if not 1 <= len(self.seeds) <= 5 or len(set(self.seeds)) != len(self.seeds):
             raise ValueError("One to five distinct seeds required")
@@ -77,7 +77,22 @@ class Candidate:
             raise ValueError("Unsupported knob")
         if self.value == getattr(snapshot, self.knob):
             raise ValueError("Candidate must change a modeled value")
-        updated = replace(snapshot, **{self.knob: self.value})
+        value = self.value
+        if self.knob in ("connections", "pending_limit", "downstream_capacity", "retry_limit"):
+            if type(value) is not int:
+                raise ValueError("Integer knob requires an integer")
+            if self.knob == "connections":
+                updated = replace(snapshot, connections=value)
+            elif self.knob == "pending_limit":
+                updated = replace(snapshot, pending_limit=value)
+            elif self.knob == "downstream_capacity":
+                updated = replace(snapshot, downstream_capacity=value)
+            else:
+                updated = replace(snapshot, retry_limit=value)
+        elif self.knob == "timeout_seconds":
+            updated = replace(snapshot, timeout_seconds=value)
+        else:
+            updated = replace(snapshot, backoff_seconds=value)
         updated.validate()
         return updated
 
