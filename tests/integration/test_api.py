@@ -40,7 +40,8 @@ def test_auth_and_readiness(monkeypatch: pytest.MonkeyPatch, db: Database) -> No
         viewer = headers(client, "viewer")
         assert len(client.get("/services", headers=viewer).json()) == 8
         assert client.get("/auth/me", headers=viewer).json()["role"] == "viewer"
-        assert client.get("/services", headers={"Authorization": "Bearer invalid"}).status_code == 401
+        invalid = {"Authorization": "Bearer invalid"}
+        assert client.get("/services", headers=invalid).status_code == 401
         body = {"severity": "SEV-2", "severity_reason": "test", "actor": "viewer-demo",
                 "reason": "test"}
         assert client.patch("/incidents/unknown", headers=viewer, json=body).status_code == 403

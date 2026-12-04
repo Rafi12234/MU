@@ -19,7 +19,12 @@ from app.adapters.storage.repositories import Repositories
 from app.api.auth import CurrentPrincipal, Principal
 from app.api.dependencies import AppState, state
 from app.core.domain.enums import (
-    AutonomyLevel, BudgetingStrategy, DecisionState, HistoryEventType, IncidentStatus, Severity,
+    AutonomyLevel,
+    BudgetingStrategy,
+    DecisionState,
+    HistoryEventType,
+    IncidentStatus,
+    Severity,
 )
 from app.core.domain.errors import InvalidInputError, NotFoundError
 from app.core.domain.models import ExclusionRule, Incident, RequestObservation, SLOConfig
