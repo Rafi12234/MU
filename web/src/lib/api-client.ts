@@ -226,8 +226,56 @@ export const apiClient = {
   },
 
   async getAgentControl(): Promise<Record<string, unknown>> {
-    if (USE_MOCKS) return {default_autonomy_level: "L1", kill_switch_active: false};
+    if (USE_MOCKS) {
+      return {
+        singleton_id: 1,
+        version: 1,
+        default_autonomy_level: "L1",
+        kill_switch_active: false,
+        changed_by: "sre-demo",
+        reason: "Demo baseline — advisory reasoning only",
+        updated_at: "2026-12-02T20:00:00Z",
+      };
+    }
     return requestJson("/agent/control");
+  },
+
+  async updateAgentControl(payload: {
+    actor: string;
+    version: number;
+    default_autonomy_level: "L0" | "L1" | "L2" | "L3";
+    kill_switch_active: boolean;
+    reason: string;
+  }): Promise<Record<string, unknown>> {
+    if (USE_MOCKS) throw new Error("Agent control updates require a connected API");
+    return requestJson("/agent/control", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async getHealthLive(): Promise<{ status: string; instance_id: string }> {
+    if (USE_MOCKS) return { status: "alive", instance_id: "demo-local" };
+    return requestJson("/health/live");
+  },
+
+  async getHealthReady(): Promise<{
+    status: string;
+    instance_id: string;
+    postgres: boolean;
+    worker: boolean;
+    worker_required: boolean;
+  }> {
+    if (USE_MOCKS) {
+      return {
+        status: "ready",
+        instance_id: "demo-local",
+        postgres: true,
+        worker: true,
+        worker_required: false,
+      };
+    }
+    return requestJson("/health/ready");
   },
 
   async createPlan(

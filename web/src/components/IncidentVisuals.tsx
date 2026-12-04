@@ -77,7 +77,7 @@ export function BlastRadiusCard({ blast }: { blast: BlastRadiusDto }) {
 
   return (
     <div
-      className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 space-y-3"
+      className="@container rounded-xl border border-destructive/30 bg-destructive/5 p-3 space-y-3"
       data-testid="blast-radius-card"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">

@@ -4,6 +4,7 @@ import { DashboardPage } from "@/features/dashboard/DashboardPage";
 import { OperationsOverview, ServiceMap } from "@/features/overview/OperationsOverview";
 import { IncidentsPage } from "@/features/incidents/IncidentsPage";
 import { RecoveryPage } from "@/features/recovery/RecoveryPage";
+import { AgentControlPage, PlatformHealthPage } from "@/features/agent/AgentControlPage";
 import { AppShell } from "./AppShell";
 import { PlaceholderPage } from "@/features/overview/PlaceholderPage";
 
@@ -26,15 +27,7 @@ export function App() {
         <Route path="/incidents/:id" element={<IncidentsPage />} />
         <Route path="/plans" element={<RecoveryPage />} />
         <Route path="/plans/:id" element={<RecoveryPage />} />
-        <Route
-          path="/agent"
-          element={
-            <PlaceholderPage
-              title="Agent Control"
-              description="L0-L3 autonomy controls, kill switch, and step-by-step trajectory replay."
-            />
-          }
-        />
+        <Route path="/agent" element={<AgentControlPage />} />
         <Route path="/verification" element={<RecoveryPage verification />} />
         <Route path="/verification/:id" element={<RecoveryPage verification />} />
         <Route
@@ -46,15 +39,7 @@ export function App() {
             />
           }
         />
-        <Route
-          path="/health"
-          element={
-            <PlaceholderPage
-              title="Platform Health"
-              description="Self-observability SLO, dead-man's switch, and 3 mandatory alerts."
-            />
-          }
-        />
+        <Route path="/health" element={<PlatformHealthPage />} />
         <Route
           path="/learning-audit"
           element={

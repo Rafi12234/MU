@@ -485,7 +485,7 @@ export function ServiceTopologyGraph({
               </div>
             </div>
           </CardHeader>
-          <CardContent className="grid gap-3 text-xs md:grid-cols-3">
+          <CardContent className="@container grid gap-3 text-xs @xl:grid-cols-3">
             <div className="rounded-lg border border-border/60 bg-background/60 p-2.5 space-y-1">
               <p className="font-medium text-muted-foreground flex items-center gap-1">
                 <GitBranch className="size-3.5 text-primary" />

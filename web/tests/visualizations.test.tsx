@@ -56,3 +56,22 @@ test("renders SLO exclusions visual breakdown on overview", async () => {
   expect(await screen.findByTestId("slo-exclusions-visual")).toBeInTheDocument();
   expect(screen.getAllByText(/Counterfactual delta:/i).length).toBeGreaterThan(0);
 });
+
+test("opens Ctrl+K command palette and navigates to Agent Control and Platform Health", async () => {
+  window.history.replaceState({}, "", "/");
+  render(
+    <AppProviders>
+      <App />
+    </AppProviders>,
+  );
+  fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+  const input = await screen.findByLabelText("Search commands");
+  fireEvent.change(input, { target: { value: "Agent Control" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(await screen.findByTestId("agent-control-page")).toBeInTheDocument();
+  expect(await screen.findByText(/Step-by-Step Trajectory Replay/i)).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("link", { name: /Platform Health/i }));
+  expect(await screen.findByTestId("platform-health-page")).toBeInTheDocument();
+  expect(await screen.findByText(/3 Mandatory Platform Safety Alerts/i)).toBeInTheDocument();
+});

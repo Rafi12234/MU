@@ -150,9 +150,9 @@ export function AiBacktrackFlow({
         )}
       </CardHeader>
 
-      <CardContent className="space-y-5">
+      <CardContent className="@container space-y-5">
         {/* 4-Stage Visual Backtrack Chain */}
-        <div className="grid gap-3 lg:grid-cols-4">
+        <div className="grid gap-3 @xl:grid-cols-2 @4xl:grid-cols-4">
           {/* Stage 1: AI Finding */}
           <div className="rounded-xl border border-primary/30 bg-primary/5 p-3 space-y-2">
             <div className="flex items-center justify-between gap-1">
