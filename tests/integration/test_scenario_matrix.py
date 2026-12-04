@@ -33,6 +33,11 @@ def test_ordinary_replay_and_review(case: str, monkeypatch: pytest.MonkeyPatch) 
         result = response.json()
         assert result["created"] and result["run_id"] == run and result["mode"] == "fixture"
         ids = result["incident_ids"]
+        assert sum(result["observation_counts"].values()) > 0
+        if not result["observation_counts"]["requests"]:
+            assert result["observation_counts"]["metric_samples"] > 0
+            assert result["evaluation_gap"]
+            assert not ids
         repeated = client.post("/replay", headers=headers, json=command)
         assert repeated.status_code == 200
         assert not repeated.json()["created"]
@@ -42,6 +47,10 @@ def test_ordinary_replay_and_review(case: str, monkeypatch: pytest.MonkeyPatch) 
                 "SELECT count(*) FROM fixture_runs WHERE run_id=:run AND scenario_code=:case"
             ), {"run": run, "case": case}).scalar_one()
             assert count == 1
+            metric_count = conn.execute(text(
+                "SELECT count(*) FROM metric_series WHERE run_id=:run"
+            ), {"run": run}).scalar_one()
+            assert metric_count == result["observation_counts"]["metric_samples"]
             persisted = conn.execute(text(
                 "SELECT id FROM incidents WHERE run_id=:run ORDER BY id"
             ), {"run": run}).scalars().all()

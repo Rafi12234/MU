@@ -189,6 +189,27 @@ def load_scenario_bundle(
             )
         )
 
+    # Advanced cumulative series: preserve each end-of-interval sample and null gaps.
+    if data.get("counters"):
+        step = int(window["step_seconds"])
+        if step <= 0:
+            raise ValueError("Invalid counter step")
+        for item in data["counters"]:
+            labels = {str(k): str(v) for k, v in item["labels"].items()}
+            service = labels.get("service") or (
+                labels.get("source_workload") if labels.get("reporter") == "source"
+                else labels.get("destination_service")
+            ) or labels.get("workload") or "unknown"
+            samples = tuple(
+                MetricSample(window_start + timedelta(seconds=(i+1)*step), float(value))
+                for i, value in enumerate(item["values"]) if value is not None
+            )
+            metrics.append(MetricSeries(
+                metric_name=str(item["name"]), service=service,
+                labels={**labels, "mu_sample_type": str(item["type"])},
+                raw_labels=labels, samples=samples,
+            ))
+
     # 3. Log lines (baseline + advanced otlp.logs)
     logs = parse_logs(data, window_start, allowed_services, unknown_ids)
 

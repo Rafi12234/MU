@@ -138,7 +138,11 @@ async def replay(payload: ReplayInput, principal: CurrentPrincipal, app: State) 
     incidents = await asyncio.to_thread(detect, repo, bundle, principal)
     # Remote replay is explicitly opt-in and never repeated after uncertain dispatch.
     remote: dict[str, Any] | None = None
-    if payload.telemetry == "live" and created:
+    if payload.telemetry == "live" and created and any(
+        m.labels.get("mu_sample_type") for m in bundle.metrics
+    ):
+        remote = {"degraded": True, "limitation": "Advanced cumulative OTLP export not enabled"}
+    elif payload.telemetry == "live" and created:
         # Keep original timestamps and report gaps; no inferred success.
         replayer = OTelReplayer(os.getenv("OTEL_HTTP_ENDPOINT") or "http://collector:4318")
         result = await replayer.replay_batch(bundle.run_id, sequence=1, metrics=bundle.metrics)
@@ -146,7 +150,13 @@ async def replay(payload: ReplayInput, principal: CurrentPrincipal, app: State) 
         remote["limitation"] = "Fixture metrics exported; raw logs/traces retained locally"
     return {"run_id": bundle.run_id, "created": created, "incident_ids": incidents,
             "telemetry_replay": remote, "mode": "fixture",
-            "unknown_ids": bundle.unknown_identifiers}
+            "unknown_ids": bundle.unknown_identifiers,
+            "evaluation_gap": (None if bundle.requests else
+                               "No request-level observations; metric-only evaluation pending"),
+            "observation_counts": {"requests": len(bundle.requests),
+                                   "metric_samples": sum(len(m.samples) for m in bundle.metrics),
+                                   "logs": len(bundle.logs), "spans": len(bundle.traces),
+                                   "revisions": len(bundle.revisions)}}
 
 
 class AnalyzeInput(Command):

@@ -11,11 +11,23 @@ ROOT = Path(__file__).resolve().parents[2] / "fixtures" / "official"
 
 @pytest.mark.parametrize("case", sorted(SCENARIOS))
 def test_pinned_ordinary_fixture(case: str) -> None:
-    bundle, _ = load_pinned(case, "contract-" + case)
+    bundle, raw = load_pinned(case, "contract-" + case)
     assert bundle.window_start <= bundle.window_end
     assert bundle.requests or bundle.metrics or bundle.logs or bundle.traces
     assert len({r.observation_id for r in bundle.requests}) == len(bundle.requests)
     assert all(r.run_id == bundle.run_id for r in bundle.requests)
+    if raw.get("counters"):
+        expected = sum(value is not None for s in raw["counters"] for value in s["values"])
+        assert sum(len(m.samples) for m in bundle.metrics) == expected
+        assert all(m.labels.get("mu_sample_type") in {"counter", "gauge"} for m in bundle.metrics)
+        assert len(bundle.logs) == sum(
+            len(s["logRecords"]) for r in raw["otlp"]["logs"]["resourceLogs"]
+            for s in r["scopeLogs"]
+        )
+        assert len(bundle.traces) == sum(
+            len(s["spans"]) for r in raw["otlp"]["traces"]["resourceSpans"]
+            for s in r["scopeSpans"]
+        )
 
 
 @pytest.mark.parametrize("case", list("ABCDEFGH"))
