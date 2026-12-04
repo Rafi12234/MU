@@ -112,6 +112,7 @@ def detect(repo: Repositories, bundle: Any, principal: Any) -> list[str]:
                 query = select(table.c.id).where(table.c.run_id == bundle.run_id)
                 if kind in {"log", "span"}:
                     query = query.where(table.c.service.in_(blast.affected_services))
+                evidence: Any
                 for evidence in conn.execute(query.limit(500)).scalars():
                     repo.insert_on(conn, "incident_observations", {
                         "incident_id": inc_id, "observation_kind": kind,
