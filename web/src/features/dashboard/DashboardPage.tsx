@@ -32,7 +32,7 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <section className="hero-cinematic rounded-xl border border-border p-6 md:p-8">
+      <section className="hero-cinematic dot-grid shine-effect rounded-2xl border border-border/60 p-6 md:p-8">
         <div className="hero-haze" aria-hidden="true">
           <div className="haze-orb haze-orb--center" />
           <div className="haze-orb haze-orb--right" />
@@ -63,7 +63,7 @@ export function DashboardPage() {
           <div className="flex flex-wrap items-center gap-2.5 pt-1">
             <Button
               size="lg"
-              className="animate-pulse-glow"
+              className="nav-shimmer-btn animate-pulse-glow"
               onClick={() => navigate("/")}
             >
               <Activity className="size-4" />
@@ -92,7 +92,7 @@ export function DashboardPage() {
 
       <RevealOnScroll>
         <div className="grid gap-4 md:grid-cols-3">
-          <Card className="glass-card-lift">
+          <Card className="glass-card-lift shine-effect card-entrance">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Activity className="size-4 text-primary" />
@@ -107,7 +107,7 @@ export function DashboardPage() {
             </CardContent>
           </Card>
 
-          <Card className="glass-card-lift">
+          <Card className="glass-card-lift shine-effect card-entrance">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <ShieldAlert className="size-4 text-primary" />
@@ -123,7 +123,7 @@ export function DashboardPage() {
             </CardContent>
           </Card>
 
-          <Card className="glass-card-lift">
+          <Card className="glass-card-lift shine-effect card-entrance">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Bot className="size-4 text-primary" />

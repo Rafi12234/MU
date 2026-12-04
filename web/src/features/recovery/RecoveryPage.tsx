@@ -13,7 +13,7 @@ import { StateBoundary, ErrorView } from "@/components/StateViews";
 
 type Row = Record<string, unknown>;
 const ladder = ["retry_with_backoff","refresh","circuit_break","fall_back","roll_back","quarantine","escalate"];
-const inputClass = "block w-full rounded-md border border-input bg-background p-2 text-sm";
+const inputClass = "input-glow block w-full rounded-xl border border-input bg-background/80 p-2 text-sm dark:border-[#1e3a42] dark:bg-[#071015]/80";
 function record(value: unknown): Row {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Row : {};
 }
@@ -109,5 +109,5 @@ export function RecoveryPage({verification=false}:{verification?:boolean}) {
   const root=verification?"/verification":"/plans";
   const incidents=useQuery({queryKey:["incidents",token],queryFn:()=>apiClient.getIncidents(),enabled:!!token&&!id});
   const detail=useQuery({queryKey:["incident",token,id],queryFn:()=>apiClient.getIncident(id!),enabled:!!token&&!!id,refetchInterval:5000});
-  return <div className="space-y-4"><h1 className="text-2xl font-semibold">{verification?"Verification & Closure":"Plans & Approvals"}</h1>{!token?<p>Switch to a demo role to connect.</p>:id?<><Link className="text-primary underline" to={root}>Back to incident selection</Link><StateBoundary loading={detail.isLoading} empty={!detail.data} error={errorInfo(detail.error)}>{detail.data&&<RecoveryDetail key={id} detail={detail.data} verification={verification}/>}</StateBoundary></>:<StateBoundary loading={incidents.isLoading} empty={!incidents.data?.length} error={errorInfo(incidents.error)}>{incidents.data?.map(i=><Card key={i.id}><CardContent className="p-4"><Link className="text-primary underline" to={root+"/"+encodeURIComponent(i.id)}>{i.id}</Link><p>{i.summary}</p><p className="text-xs">{i.service} · {i.status}</p></CardContent></Card>)}</StateBoundary>}</div>;
+  return <div className="space-y-4"><h1 className="text-2xl font-bold tracking-tight gradient-text">{verification?"Verification & Closure":"Plans & Approvals"}</h1>{!token?<p>Switch to a demo role to connect.</p>:id?<><Link className="text-primary underline" to={root}>Back to incident selection</Link><StateBoundary loading={detail.isLoading} empty={!detail.data} error={errorInfo(detail.error)}>{detail.data&&<RecoveryDetail key={id} detail={detail.data} verification={verification}/>}</StateBoundary></>:<StateBoundary loading={incidents.isLoading} empty={!incidents.data?.length} error={errorInfo(incidents.error)}>{incidents.data?.map(i=><Card key={i.id} className="glass-card-lift"><CardContent className="p-4"><Link className="text-primary underline" to={root+"/"+encodeURIComponent(i.id)}>{i.id}</Link><p>{i.summary}</p><p className="text-xs">{i.service} · {i.status}</p></CardContent></Card>)}</StateBoundary>}</div>;
 }

@@ -13,7 +13,7 @@ export function Select({ className, ...props }: SelectHTMLAttributes<HTMLSelectE
     <select
       data-slot="select-trigger"
       className={cn(
-        "h-8 rounded-lg border border-input bg-background px-2.5 py-1 text-sm text-foreground transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30",
+        "input-glow h-8 rounded-xl border border-input bg-background/80 px-2.5 py-1 text-sm text-foreground transition-all outline-none focus-visible:border-[#14b8a6]/60 dark:border-[#1e3a42] dark:bg-[#071015]/80",
         className,
       )}
       {...props}
@@ -40,7 +40,7 @@ export function TableBody({ className, ...props }: HTMLAttributes<HTMLTableSecti
 export function TableRow({ className, ...props }: HTMLAttributes<HTMLTableRowElement>) {
   return (
     <tr
-      className={cn("border-b border-border transition-colors hover:bg-muted/50", className)}
+      className={cn("border-b border-border/60 transition-colors hover:bg-[#14b8a6]/[0.05]", className)}
       {...props}
     />
   );
