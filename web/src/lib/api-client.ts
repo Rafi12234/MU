@@ -49,7 +49,7 @@ export class ApiError extends Error {
 }
 
 const metaEnv = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
-export const USE_MOCKS = (metaEnv.VITE_USE_MOCKS ?? "false") === "true";
+export const USE_MOCKS = (metaEnv.VITE_USE_MOCKS ?? (metaEnv.MODE === "test" ? "true" : "false")) === "true";
 const BASE_URL = (metaEnv.VITE_API_BASE_URL ?? "http://localhost:8000").replace(/\/$/, "");
 
 let activeToken: string | null = null;
