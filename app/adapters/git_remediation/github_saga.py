@@ -23,11 +23,11 @@ from app.core.domain.models import RemediationAction
 from app.core.policies.safety_types import compute_args_digest
 
 
-class CIRejected(ValueError):
+class CIRejectedError(ValueError):
     """Definitive failed exact-head CI, eligible for premerge PR cancellation."""
 
 
-class Pending(ValueError):
+class PendingError(ValueError):
     """No irreversible action is authorized on a pending external gate."""
 
 
@@ -190,12 +190,12 @@ class GitHubSaga:
                     if r["head_sha"] == commit and r["head_branch"] == branch
                     and r["event"] == "push" and r["workflow_id"] == workflow]
             if not rows:
-                raise Pending("Trusted CI not yet available")
+                raise PendingError("Trusted CI not yet available")
             run = max(rows, key=lambda r: (r["run_number"], r["run_attempt"]))
             if run["status"] != "completed":
-                raise Pending("Trusted CI running")
+                raise PendingError("Trusted CI running")
             if run["conclusion"] != "success":
-                raise CIRejected("Trusted CI refused proposal")
+                raise CIRejectedError("Trusted CI refused proposal")
             ids.append(int(run["id"]))
         return ids
 
@@ -222,7 +222,7 @@ class GitHubSaga:
             "/api/v1/applications/" + self.config.application + "/syncwindows",
         ))
         if window.get("canSync") is not True:
-            raise Pending("Argo sync window closed")
+            raise PendingError("Argo sync window closed")
 
     def synced(self, sha: str, action: RemediationAction, content: str) -> bool:
         status = self.application()["status"]
@@ -330,23 +330,24 @@ class GitHubSaga:
                 raise ValueError("Concurrent base change; reapproval required")
             try:
                 receipt["ci_run_ids"] = self.ci(commit, name)
-            except Pending:
+            except PendingError:
                 return SagaResult("CI_PENDING", receipt)
-            except CIRejected:
+            except CIRejectedError:
                 # Compensate only a still-open exact-head PR; never undo a merged bad state.
                 latest = self.get(f"/pulls/{pr['number']}")
                 if (latest.get("merged") is not False or latest.get("state") != "open"
                         or latest["head"]["sha"] != commit):
-                    raise ValueError("PR changed during cancellation")
-                closed = self._object(self.github.patch(
+                    raise ValueError("PR changed during cancellation") from None
+                self._object(self.github.patch(
                     self.prefix + f"/pulls/{pr['number']}", json={"state": "closed"},
                 ))
+                closed = self.get(f"/pulls/{pr['number']}")
                 if closed.get("state") != "closed" or closed.get("merged") is not False:
-                    raise ValueError("PR cancellation not confirmed")
+                    raise ValueError("PR cancellation not confirmed") from None
                 return SagaResult("CI_REJECTED", {**receipt, "pr_closed": True})
             try:
                 self.check_sync_window()
-            except Pending:
+            except PendingError:
                 return SagaResult("SYNC_WINDOW_HELD", receipt)
             if pr.get("mergeable") is not True or pr.get("mergeable_state") != "clean":
                 return SagaResult("CI_PENDING", receipt)
@@ -374,7 +375,7 @@ class GitHubSaga:
         # Require current exact-head CI proof even during crash reconciliation.
         try:
             receipt["ci_run_ids"] = self.ci(commit, name)
-        except Pending:
+        except PendingError:
             return SagaResult("SYNC_PENDING", receipt)
         if not self.synced(sha, action, content):
             return SagaResult("SYNC_PENDING", receipt)

@@ -101,7 +101,9 @@ def diagnostics(metrics: Sequence[MetricSeries], now: datetime) -> dict[str, Any
             continue
         if not any(key[1].startswith("2") for key in keys):
             continue
-        aligned = set.intersection(*(set(edge[key]) for key in keys))
+        aligned = set(edge[keys[0]])
+        for key in keys[1:]:
+            aligned.intersection_update(edge[key])
         for minutes in (5, 30, 60, 120, 360, 1440, 4320):
             window = {t for t in aligned if now-timedelta(minutes=minutes) < t <= now}
             total = sum(edge[key][t] for key in keys for t in window)

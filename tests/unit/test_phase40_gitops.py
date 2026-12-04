@@ -4,14 +4,25 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import os
+import uuid
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
 from app.adapters.git_remediation.config import GitOpsConfig
 from app.adapters.git_remediation.github_saga import GitHubSaga, scoped_change
+from app.adapters.storage.postgres import Database
+from app.adapters.storage.repositories import Repositories
+from app.api.main import create_app
 from app.core.domain.enums import IdempotencyClass, LadderLevel, Reversibility
 from app.core.domain.models import RemediationAction
+from app.worker.runner import Worker
+from fastapi.testclient import TestClient
+from sqlalchemy import text
+from sqlalchemy.engine import make_url
 
 BASE, HEAD, MERGE = "a"*40, "b"*40, "c"*40
 PATH = "manifests/demo.yaml"
@@ -238,3 +249,109 @@ def test_scope_and_live_scalar_validation(connected) -> None:
     with pytest.raises(ValueError):
         saga.advance(a, mutate=False)
     assert fake.writes.count("PUT /pulls/4/merge") == 1
+
+
+def test_database_approval_worker_and_sync(connected, monkeypatch: pytest.MonkeyPatch,
+                                           tmp_path: Path) -> None:
+    url = os.getenv("POSTGRES_TEST_URL")
+    if not url:
+        pytest.skip("isolated PostgreSQL integration job required")
+    parsed = make_url(url)
+    assert parsed.host in {"localhost", "127.0.0.1", "::1"}
+    assert parsed.database == "cha_bagan_test"
+    db = Database(url)
+    repo = Repositories(db)
+    suffix = uuid.uuid4().hex
+    now = datetime.now(UTC)
+    incident, run, rev = "INC-" + suffix, "RUN-" + suffix, "REV-" + suffix
+    with db.transaction() as conn:
+        repo.insert_on(conn, "fixture_runs", {
+            "run_id": run, "scenario_code": "test", "adapter_mode": "fixture",
+            "window_start": now-timedelta(minutes=5), "window_end": now,
+            "source_digest": "a"*64,
+        })
+        repo.insert_on(conn, "incidents", {
+            "id": incident, "run_id": run, "service_id": "payments-api",
+            "summary": "fixture test", "severity": "SEV-2", "severity_reason": "test",
+            "status": "ATTRIBUTING", "autonomy_level": "L2", "error_budget_remaining": 1,
+        })
+        repo.insert_on(conn, "config_revisions", {
+            "id": rev, "run_id": run, "external_id": rev, "source_type": "git",
+            "repository": REPOSITORY, "path": PATH, "object_kind": "Deployment",
+            "object_name": "payments-api", "field": "spec.replicas", "previous_value": "3",
+            "current_value": "1", "commit_sha": "a"*40, "author": "fixture-bot",
+            "service_account": "fixture-bot", "committed_at": now-timedelta(hours=1),
+            "message": "synthetic change", "self_heal_enabled": True,
+        })
+        obs = "OBS-" + suffix
+        repo.insert_on(conn, "request_observations", {
+            "id": obs, "run_id": run, "raw_req_id": obs, "timestamp": now-timedelta(minutes=1),
+            "route": "/pay", "service": "payments-api", "outcome": "error",
+            "attempt_number": 1, "latency_ms": 1,
+        })
+        repo.insert_on(conn, "incident_observations", {
+            "incident_id": incident, "observation_kind": "request", "observation_id": obs,
+        })
+    flags = tmp_path / "extensions.yaml"
+    flags.write_text("extensions:\n  checkpoints_progressive: false\n", encoding="utf-8")
+    monkeypatch.setenv("EXTENSIONS_CONFIG_PATH", str(flags))
+    monkeypatch.setenv("AUTH_SIGNING_SECRET", "test-only-secret-0123456789-abcdef")
+    monkeypatch.setenv("AUTH_DEMO_ENABLED", "true")
+    for key, value in {
+        "GITOPS_DEMO_ENABLED": "true", "GITOPS_DEMO_REPOSITORY": REPOSITORY,
+        "GITOPS_DEMO_PATH": PATH, "GITOPS_DEMO_TARGET": CONFIG.target,
+        "GITOPS_REQUIRED_WORKFLOW_IDS": "7", "GITOPS_ARGO_URL": CONFIG.controller_url,
+        "GITOPS_ARGO_APPLICATION": CONFIG.application, "GITOPS_DEMO_NAMESPACE": NAMESPACE,
+    }.items():
+        monkeypatch.setenv(key, value)
+    fake, saga = connected
+    with TestClient(create_app(db)) as client:
+        token = client.post("/auth/switch-role", json={"role": "platform_engineer"}).json()["token"]
+        headers = {"Authorization": "Bearer " + token}
+        endpoint = f"/incidents/{incident}"
+        actor = {"actor": "platform-demo"}
+        response = client.post(endpoint+"/attribution", headers=headers, json={
+            **actor, "object_kind": "Deployment", "object_name": "payments-api",
+            "field": "spec.replicas", "previous_value": "3", "current_value": "1",
+            "change_event": rev,
+        })
+        assert response.status_code == 200, response.text
+        response = client.post(endpoint+"/plans", headers=headers, json={
+            **actor, "execution_adapter": "github_demo", "actions": [{"action": "roll_back", "target": "Deployment/payments-api"}],
+        })
+        assert response.status_code == 200, response.text
+        plan = response.json()
+        a = plan["actions"][0]
+        execute = {**actor, "plan_id": plan["plan_id"], "action_id": a["id"],
+                   "action": a["action"], "target": a["target"],
+                   "idempotency_key": a["idempotency_key"]}
+        denied = client.post(endpoint+"/actions", headers=headers, json=execute)
+        assert denied.status_code == 409
+        assert denied.json()["error"] == "APPROVAL_REQUIRED"
+        approval = client.post(endpoint+"/approvals", headers=headers, json={
+            **actor, "plan_id": plan["plan_id"], "action_id": a["id"],
+            "args_digest": a["args_digest"], "decision": "approved", "rationale": "fixture test",
+        })
+        assert approval.status_code == 200, approval.text
+        queued = client.post(endpoint+"/actions", headers=headers, json=execute)
+        assert queued.status_code == 200, queued.text
+        fake.name = "mu/recovery-" + hashlib.sha256(a["idempotency_key"].encode()).hexdigest()[:24]
+        worker = Worker(db, None, "phase40-worker", saga)
+        for phase in ("BRANCH_CREATED", "PR_OPEN", "CI_PENDING", "MERGE_SUBMITTED",
+                      "SYNC_PENDING", "SYNCED"):
+            if phase == "MERGE_SUBMITTED":
+                fake.ci = "success"
+            if phase == "SYNCED":
+                fake.sync, fake.live = True, UPDATED
+            assert worker.run_once()
+            with db.transaction() as conn:
+                actual = repo.get_on(conn, "remediation_actions", id=a["id"])
+                assert actual["outcome_payload"]["saga_state"] == phase
+                conn.execute(text("UPDATE outbox_jobs SET available_at=now() "
+                                  "WHERE payload->>'action_id'=:id"), {"id": a["id"]})
+        assert fake.writes.count("PUT /pulls/4/merge") == 1
+        assert not worker.run_once()
+        with db.engine.connect() as conn:
+            assert repo.get_on(conn, "incidents", id=incident)["status"] == "VERIFYING"
+        assert client.post(endpoint+"/closure", headers=headers,
+                           json={**actor, "note": "unverified"}).status_code == 409

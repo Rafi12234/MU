@@ -223,7 +223,7 @@ export const apiClient = {
     if(USE_MOCKS) throw new Error("Scenarios require connected API");
     return requestJson("/scenarios");
   },
-  async replayScenario(payload:{actor:string;scenario:string;run_id:string;telemetry:"fixture"|"live"}): Promise<{run_id:string;created:boolean;incident_ids:string[];mode:string;telemetry_replay:unknown;unknown_ids:string[];evaluation_gap?:string|null;observation_counts?:Record<string,number>}> {
+  async replayScenario(payload:{actor:string;scenario:string;run_id:string;telemetry:"fixture"|"live"}): Promise<{run_id:string;created:boolean;incident_ids:string[];mode:string;telemetry_replay:unknown;unknown_ids:string[];evaluation_gap?:string|null;metric_evidence?:Record<string,unknown>|null;observation_counts?:Record<string,number>}> {
     if(USE_MOCKS) throw new Error("Replay requires connected API");
     return requestJson("/replay",{method:"POST",body:JSON.stringify(payload)});
   },
