@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, Cpu, GitBranch, Layers, ShieldAlert } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { IncidentSummaryDto, ServiceDto } from "@/lib/contracts";
@@ -32,12 +32,12 @@ interface TopologyEdge {
   onBacktrackPath: boolean;
 }
 
-const NODE_W = 196;
-const NODE_H = 84;
-const COL_GAP = 76;
-const ROW_GAP = 26;
-const PAD_X = 24;
-const PAD_Y = 24;
+const NODE_W = 184;
+const NODE_H = 74;
+const COL_GAP = 72;
+const ROW_GAP = 20;
+const PAD_X = 20;
+const PAD_Y = 20;
 
 function layoutServices(services: ServiceDto[]): {
   nodes: PositionedNode[];
@@ -91,6 +91,24 @@ function layoutServices(services: ServiceDto[]): {
 
   for (const s of services) {
     if (!depth.has(s.id)) depth.set(s.id, 0);
+  }
+
+  // Place isolated leaf services (no callers and no callees) in the rightmost column
+  // so entry/edge services stay cleanly aligned on the left.
+  const maxConnectedDepth = Math.max(
+    0,
+    ...services
+      .filter((s) => (inDegree.get(s.id) ?? 0) > 0 || s.dependencies.some((d) => byId.has(d)))
+      .map((s) => depth.get(s.id) ?? 0),
+  );
+  if (maxConnectedDepth > 0) {
+    for (const s of services) {
+      const hasIncoming = (inDegree.get(s.id) ?? 0) > 0;
+      const hasOutgoing = s.dependencies.some((d) => byId.has(d));
+      if (!hasIncoming && !hasOutgoing) {
+        depth.set(s.id, maxConnectedDepth);
+      }
+    }
   }
 
   const columns = new Map<number, ServiceDto[]>();
@@ -155,6 +173,9 @@ export function ServiceTopologyGraph({
   compact = false,
   filterServiceId = "",
 }: ServiceTopologyGraphProps) {
+  const uid = useId().replace(/:/g, "");
+  const normalMarkerId = `arrow-normal-${uid}`;
+  const impactedMarkerId = `arrow-impacted-${uid}`;
   const [internalSelected, setInternalSelected] = useState<string | null>(null);
 
   const visibleServices = useMemo(() => {
@@ -261,57 +282,82 @@ export function ServiceTopologyGraph({
         </span>
       </div>
 
-      <div className="overflow-x-auto rounded-2xl border border-border/70 bg-background/60 p-3 dark:bg-[#071015]/80">
+      <div className="overflow-x-auto rounded-2xl border border-border/70 bg-background/60 p-4 dark:bg-[#071015]/80">
         <svg
           viewBox={`0 0 ${width} ${height}`}
-          className={cn("mx-auto block w-full", compact ? "max-h-[260px]" : "min-w-[620px]")}
+          style={{
+            width: `${width}px`,
+            maxWidth: "100%",
+            height: "auto",
+            maxHeight: compact ? "240px" : undefined,
+          }}
+          className="mx-auto block"
           role="img"
           aria-label="Directed service dependency topology graph"
         >
           <defs>
             <marker
-              id="arrow-normal"
+              id={normalMarkerId}
               viewBox="0 0 10 10"
               refX="9"
               refY="5"
-              markerWidth="6"
-              markerHeight="6"
-              orient="auto-start-reverse"
+              markerWidth="8"
+              markerHeight="8"
+              markerUnits="userSpaceOnUse"
+              orient="auto"
             >
-              <path d="M 0 1.5 L 10 5 L 0 8.5 z" className="fill-muted-foreground/70" />
+              <path d="M 1 1.5 L 9.5 5 L 1 8.5 z" className="fill-muted-foreground/75" />
             </marker>
             <marker
-              id="arrow-impacted"
+              id={impactedMarkerId}
               viewBox="0 0 10 10"
               refX="9"
               refY="5"
-              markerWidth="7"
-              markerHeight="7"
-              orient="auto-start-reverse"
+              markerWidth="9"
+              markerHeight="9"
+              markerUnits="userSpaceOnUse"
+              orient="auto"
             >
-              <path d="M 0 1.5 L 10 5 L 0 8.5 z" className="fill-destructive" />
+              <path d="M 1 1.5 L 9.5 5 L 1 8.5 z" className="fill-destructive" />
             </marker>
           </defs>
 
           {edges.map((edge) => {
-            const x1 = edge.from.x + NODE_W;
-            const y1 = edge.from.y + NODE_H / 2;
-            const x2 = edge.to.x - 4;
-            const y2 = edge.to.y + NODE_H / 2;
-            const cx = (x1 + x2) / 2;
-            const d = `M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}`;
             const isHighlighted = edge.impacted || edge.onBacktrackPath;
+            let d: string;
+            if (edge.to.col > edge.from.col) {
+              const x1 = edge.from.x + NODE_W;
+              const y1 = edge.from.y + NODE_H / 2;
+              const x2 = edge.to.x - 1;
+              const y2 = edge.to.y + NODE_H / 2;
+              const dx = Math.max(32, (x2 - x1) * 0.48);
+              d = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
+            } else if (edge.to.col === edge.from.col) {
+              const goingDown = edge.to.y >= edge.from.y;
+              const x1 = edge.from.x + NODE_W / 2;
+              const y1 = goingDown ? edge.from.y + NODE_H : edge.from.y;
+              const x2 = edge.to.x + NODE_W / 2;
+              const y2 = goingDown ? edge.to.y - 1 : edge.to.y + NODE_H + 1;
+              d = `M ${x1} ${y1} L ${x2} ${y2}`;
+            } else {
+              const x1 = edge.from.x;
+              const y1 = edge.from.y + NODE_H / 2;
+              const x2 = edge.to.x + NODE_W + 1;
+              const y2 = edge.to.y + NODE_H / 2;
+              const dx = Math.max(32, Math.abs(x1 - x2) * 0.48);
+              d = `M ${x1} ${y1} C ${x1 - dx} ${y1}, ${x2 + dx} ${y2}, ${x2} ${y2}`;
+            }
             return (
               <g key={`${edge.from.service.id}->${edge.to.service.id}`}>
                 <path
                   d={d}
                   fill="none"
-                  strokeWidth={isHighlighted ? 2.5 : 1.5}
+                  strokeWidth={isHighlighted ? 2.2 : 1.5}
                   strokeDasharray={edge.onBacktrackPath ? "6 4" : undefined}
-                  markerEnd={isHighlighted ? "url(#arrow-impacted)" : "url(#arrow-normal)"}
+                  markerEnd={`url(#${isHighlighted ? impactedMarkerId : normalMarkerId})`}
                   className={cn(
                     "transition-all duration-300",
-                    isHighlighted ? "stroke-destructive" : "stroke-muted-foreground/45",
+                    isHighlighted ? "stroke-destructive" : "stroke-muted-foreground/50",
                   )}
                 />
               </g>
@@ -365,9 +411,9 @@ export function ServiceTopologyGraph({
                   )}
                 />
                 <circle
-                  cx={16}
-                  cy={24}
-                  r={4.5}
+                  cx={14}
+                  cy={22}
+                  r={4}
                   className={cn(
                     isRoot
                       ? "fill-amber-500"
@@ -377,22 +423,22 @@ export function ServiceTopologyGraph({
                   )}
                 />
                 <text
-                  x={28}
-                  y={28}
+                  x={25}
+                  y={26}
                   className="fill-foreground text-[12px] font-semibold"
                 >
-                  {svc.name.length > 20 ? `${svc.name.slice(0, 19)}…` : svc.name}
+                  {svc.name.length > 19 ? `${svc.name.slice(0, 18)}…` : svc.name}
                 </text>
                 <text
                   x={14}
-                  y={48}
+                  y={44}
                   className="fill-muted-foreground text-[10px] font-mono"
                 >
                   {svc.id}
                 </text>
                 <text
                   x={14}
-                  y={68}
+                  y={61}
                   className="fill-muted-foreground text-[10px]"
                 >
                   {isRoot
