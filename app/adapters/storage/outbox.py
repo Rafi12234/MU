@@ -81,6 +81,7 @@ class Outbox:
                 SELECT :owner,now(),count(*),
                     coalesce(greatest(0,extract(epoch from now()-min(available_at)))::int,0)
                 FROM outbox_jobs WHERE state IN ('PENDING','LEASED')
+                  AND job_type <> 'send_notification'
                 ON CONFLICT(worker_id) DO UPDATE SET last_seen_at=excluded.last_seen_at,
                     queue_depth=excluded.queue_depth,oldest_job_age_sec=excluded.oldest_job_age_sec
             """), {"owner": owner})

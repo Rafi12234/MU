@@ -36,6 +36,7 @@ SAFE_ID = re.compile(r"^[A-Za-z0-9_.:/-]{1,100}$")
 SAFE_VALUE = re.compile(r"^(?:-?\d{1,9}(?:\.\d{1,6})?|true|false|enabled|disabled)$", re.I)
 TOKEN = re.compile(r"\b\d{5,}:[A-Za-z0-9_-]{20,}\b")
 MAX_CHARS = 1500
+SELF_ALERTS = frozenset({"MuApiBurn", "MuWorkerStall", "MuSelfHealConflict"})
 
 
 def identifier(value: Any) -> str:
@@ -87,14 +88,26 @@ def build_message(
     counts: tuple[int, int] | None = None, categories: tuple[str, ...] = (),
     approval: Mapping[str, Any] | None = None, basis: str = "recorded",
     provider: str | None = None,
+    self_alert: tuple[str, str] | None = None,
 ) -> str:
     if kind not in TITLES:
         raise ValueError("Unsupported notification kind")
     lines = ["CHA-BAGAN OPS AI", TITLES[kind]]
+    if self_alert is not None:
+        name, state = self_alert
+        if name not in SELF_ALERTS or state not in {"FIRING", "CLEARED"}:
+            raise ValueError("Unknown health alert")
+        lines.append(f"Platform health: {name} - {state}")
     if incident is not None:
         lines += [f"Incident: {identifier(incident['id'])}",
                   f"Service: {identifier(incident['service_id'])}",
                   f"{identifier(incident['severity'])} | {identifier(incident['status'])}"]
+        blast = incident.get("blast_radius")
+        if isinstance(blast, dict):
+            affected = blast.get("affected_services")
+            if isinstance(affected, list) and affected:
+                names = [identifier(item) for item in affected[:8]]
+                lines.append("Affected services: " + ", ".join(names))
         if provider is not None and provider in {"gemini", "unavailable_or_rules"}:
             lines.append("Reasoning provider: " + provider)
         if counts is not None and counts[0]:

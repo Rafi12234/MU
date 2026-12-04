@@ -161,6 +161,13 @@ def test_notification(principal: CurrentPrincipal, app: State) -> dict[str, Any]
         raise InvalidInputError("Telegram disabled", "Enable in isolated demo configuration")
     with app.database().transaction() as conn:
         conn.execute(text("SELECT pg_advisory_xact_lock(6181802)"))
+        recent: bool = conn.execute(text("""
+            SELECT EXISTS(SELECT 1 FROM domain_events WHERE entity_id='TELEGRAM-TEST'
+                AND event_type='telegram_test_requested'
+                AND timestamp>now()-interval '30 seconds')
+        """)).scalar_one()
+        if recent:
+            raise InvalidInputError("Recent test already queued", "Check notification status")
         event_id = event_on(conn, "TELEGRAM-TEST", HistoryEventType.TELEGRAM_TEST_REQUESTED,
                             principal, "Explicit operator notification test", {}, {})
         return {"event_id": event_id, "status": "recorded; inspect inbox for delivery"}

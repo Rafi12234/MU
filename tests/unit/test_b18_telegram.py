@@ -103,3 +103,13 @@ def test_timeout_does_not_echo_credential() -> None:
         result = TelegramNotifier(FAKE_TOKEN, client).send("123", "test")
     assert result.state == "RETRY"
     assert result.error == "delivery_unconfirmed"
+
+
+def test_health_fire_clear_and_no_unverified_success() -> None:
+    for state in ("FIRING", "CLEARED"):
+        message = build_message(
+            "guardrail_triggered", "event", None, self_alert=("MuWorkerStall", state),
+        )
+        assert f"MuWorkerStall - {state}" in message
+    with pytest.raises(ValueError):
+        build_message("guardrail_triggered", "event", None, self_alert=("untrusted", "FIRING"))

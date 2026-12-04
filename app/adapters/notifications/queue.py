@@ -4,12 +4,14 @@ from __future__ import annotations
 import hashlib
 import logging
 import re
+from collections.abc import Sequence
 from typing import Any
 
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.adapters.notifications.audit import delivery_event_on
 from app.adapters.notifications.message import TEAMS, TITLES, build_message
 from app.adapters.reasoning.context import LOG_PATTERNS
 from app.adapters.storage.outbox import Outbox
@@ -34,7 +36,10 @@ def project(conn: Connection, event_id: str, kind: str, entity: str,
     if incident is None:
         if kind not in {"kill_switch_activated", "telegram_test_requested", "guardrail_triggered"}:
             raise ValueError("Missing incident")
-        return "fallback", "recorded", build_message(kind, event_id, None)
+        health: tuple[str, str] | None = None
+        if kind == "guardrail_triggered" and "alert_name" in after:
+            health = (after["alert_name"], after["state"])
+        return "fallback", "recorded", build_message(kind, event_id, None, self_alert=health)
     alias = incident["owning_team"]
     if alias not in TEAMS:
         alias = "fallback"
@@ -66,6 +71,20 @@ def project(conn: Connection, event_id: str, kind: str, entity: str,
             SELECT * FROM twin_runs WHERE incident_id=:id AND action_id=:action
             AND candidate_args_digest=:digest ORDER BY completed_at DESC,id DESC LIMIT 1
         """, id=entity, action=action["id"], digest=action["args_digest"])
+    # Prefer exact topology ownership of the affected configuration object.
+    target = action["target"] if action is not None else None
+    claim = incident.get("attributed_cause")
+    if target is None and isinstance(claim, dict) and (
+        incident["decision_state"] in {"CONFIRMED", "OVERRIDDEN"}
+    ):
+        target = f'{claim["object_kind"]}/{claim["object_name"]}'
+    if target is not None:
+        owners: Sequence[str] = conn.execute(text("""
+            SELECT DISTINCT owning_team FROM services
+            WHERE control_plane_objects @> jsonb_build_array(CAST(:target AS text))
+            ORDER BY owning_team LIMIT 2
+        """), {"target": target}).scalars().all()
+        alias = owners[0] if len(owners) == 1 and owners[0] in TEAMS else "fallback"
     verification = None
     if kind == "recovery_verified":
         verification = one(conn, """
@@ -130,9 +149,13 @@ def record_on(conn: Connection, event_id: str, event_type: HistoryEventType,
                    "key": key, "state": state, "digest": digest, "basis": basis,
                    "error": None if message is not None else "privacy_or_projection_denied"}
             ).scalar_one_or_none()
-            if inserted is not None and message is not None:
-                Outbox.enqueue_on(conn, identifier, key, "send_notification", event_id,
-                                  {"notification_id": identifier, "message": message,
-                                   "kind": kind, "recipient_alias": alias})
+            if inserted is not None:
+                if message is not None:
+                    Outbox.enqueue_on(conn, identifier, key, "send_notification", event_id,
+                                      {"notification_id": identifier, "message": message,
+                                       "kind": kind, "recipient_alias": alias})
+                else:
+                    delivery_event_on(conn, identifier, event_id, kind, alias, digest,
+                                      "BLOCKED", 0, "privacy_or_projection_denied")
     except (SQLAlchemyError, ValueError):
         logger.warning("Telegram projection unavailable; core event retained")

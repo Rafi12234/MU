@@ -144,6 +144,7 @@ services:
     environment:
       POSTGRES_URL: ${POSTGRES_URL:-}
       PROMETHEUS_URL: http://metrics:9090
+      TELEGRAM_ENABLED: ${TELEGRAM_ENABLED:-false}
   grafana:
     image: grafana/grafana:12.1.1
     environment:

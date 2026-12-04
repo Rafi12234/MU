@@ -26,7 +26,7 @@ run compose config without --quiet, or expose the bot token to HTTP debug logs.
 Docker administrators can inspect container environment values; restrict access.
 
 ```powershell
-docker compose --env-file .env -f infra/compose/docker-compose.yml --profile telegram up -d --build --force-recreate api-1 api-2 lb telegram-notifier
+docker compose --env-file .env -f infra/compose/docker-compose.yml --profile telegram up -d --build --force-recreate api-1 api-2 lb observer telegram-notifier
 ```
 
 If the fixture recovery worker was already configured, recreate it separately to
@@ -52,6 +52,10 @@ and recreating API replicas and stopping telegram-notifier. No historical event 
 - Explicit authorized test endpoint, role-restricted status panel. No token/chat ID
   or raw message exposed by notification endpoint.
 - Remaining: exact TG01–TG12 scenario-specific coverage, grouped storm reminders,
-  alert fire/clear from independent observer, threading, full safety refusal code
-  mapping, operator-approved LAN link, delivery audit events/anchoring, actual live
+  threading, full safety refusal code mapping, operator-approved LAN link,
+  delivery audit anchoring, actual live
   application smoke and G5. No incoming messages, chat approvals or recovery controls.
+
+Independent Prometheus observer fire and clear notifications are allowlisted. Telegram backlog is excluded from the core queue-age metric. Terminal and retry outcomes append metadata-only delivery audit events without message text, chat ID or credentials. Exact topology ownership of the recorded configuration object takes precedence, with ambiguous or unmapped objects routed to the explicit fallback chat. The authorized TEST command is limited to one request per 30 seconds.
+
+The B18 workflow additionally runs the real SimPy/PostgreSQL progressive scenario matrix with notification enqueue enabled. It asserts an exact, deduplicated simulation report, approval/rollback, verified holds, failed holds and concurrent-edit refusal. The Bot API itself is tested using a deterministic HTTP transport, not a live account.

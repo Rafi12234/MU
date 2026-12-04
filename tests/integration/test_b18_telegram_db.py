@@ -16,6 +16,7 @@ from app.api.auth import Principal
 from app.api.main import create_app
 from app.api.routes.read import event_on
 from app.core.domain.enums import HistoryEventType, Role
+from app.worker.observer import reconcile_alerts, snapshot
 from app.worker.telegram import Worker
 from fastapi.testclient import TestClient
 from sqlalchemy import text
@@ -82,6 +83,8 @@ def test_telegram_outbox_lifecycle(monkeypatch: pytest.MonkeyPatch) -> None:
             assert worker.run_once()
             assert not worker.run_once()
             assert len(requests) == 1
+            assert snapshot(db)["queue_depth"] == 0
+            assert requests[0]["chat_id"] == "456"
             assert "1/1 (100.00%)" in requests[0]["text"]
             assert "synthetic private text" not in requests[0]["text"]
             with db.transaction() as conn:
@@ -115,5 +118,19 @@ def test_telegram_outbox_lifecycle(monkeypatch: pytest.MonkeyPatch) -> None:
                 assert not any(r["channel"] == "telegram" for r in client.get(
                     "/notifications", headers=viewer_headers,
                 ).json())
+            for state in (True, True, False):
+                reconcile_alerts(db, {"MuWorkerStall": state})
+            assert worker.run_once() and worker.run_once() and not worker.run_once()
+            assert "MuWorkerStall - FIRING" in requests[-2]["text"]
+            assert "MuWorkerStall - CLEARED" in requests[-1]["text"]
+            with db.engine.connect() as conn:
+                delivery = conn.execute(text("""
+                    SELECT event_type,after_value FROM domain_events
+                    WHERE entity_id=:id AND stage='notification' ORDER BY audit_seq
+                """), {"id": inc}).mappings().all()
+                assert [e["event_type"] for e in delivery] == [
+                    "notification_failed", "notification_sent", "notification_sent",
+                ]
+                assert all("message" not in e["after_value"] for e in delivery)
     finally:
         db.close()

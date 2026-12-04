@@ -42,6 +42,9 @@ def test_partition_expansion(
     flags = tmp_path / "extensions.yaml"
     flags.write_text("extensions: {checkpoints_progressive: true, twin: {enabled: true}}")
     monkeypatch.setenv("EXTENSIONS_CONFIG_PATH", str(flags))
+    telegram_test = os.getenv("B18_INTEGRATED_TEST") == "1"
+    if telegram_test:
+        monkeypatch.setenv("TELEGRAM_ENABLED", "true")
     monkeypatch.setenv("APP_ENCRYPTION_KEY", base64.b64encode(b"x" * 32).decode())
     monkeypatch.setenv("APP_ENCRYPTION_KEY_ID", "test-only")
     monkeypatch.setenv("AUTH_DEMO_ENABLED", "true")
@@ -134,6 +137,12 @@ def test_partition_expansion(
             assert response.status_code == 200, response.text
             assert response.json()["risk_result"] == "INCONCLUSIVE"
             assert sim.path.read_bytes() == before
+            if telegram_test:
+                repeat = client.post(endpoint + "/simulate-plan", headers=headers, json={
+                    **actor, "plan_id": plan["plan_id"], "action_id": actions[0]["id"],
+                    "args_digest": actions[0]["args_digest"],
+                })
+                assert repeat.status_code == 200 and repeat.json() == response.json()
             worker = Worker(db, sim, "test-progressive-" + suffix)
             for i, action in enumerate(actions):
                 assert approve(i) == 200
@@ -201,6 +210,32 @@ def test_partition_expansion(
                 expected = {"success": "VERIFIED", "bad_hold": "VERIFICATION_HELD",
                             "concurrent_edit": "HELD"}[outcome]
                 assert steps == [(1, "VERIFIED"), (2, expected)]
+            if telegram_test:
+                with db.engine.connect() as conn:
+                    messages = conn.execute(text("""
+                        SELECT n.kind,n.state,j.payload FROM notifications n
+                        JOIN domain_events e ON e.id=n.event_id
+                        LEFT JOIN outbox_jobs j ON j.id=n.id
+                        WHERE e.entity_id=:id AND n.channel='telegram'
+                        ORDER BY e.audit_seq
+                    """), {"id": inc}).mappings().all()
+                assert all(m["state"] == "PENDING" for m in messages), messages
+                twin = [m["payload"]["message"] for m in messages
+                        if m["kind"] == "twin_report_recorded"]
+                assert len(twin) == 1 and "Digital Twin: INCONCLUSIVE" in twin[0]
+                assert "P99:" in twin[0] and "seed mean" in twin[0]
+                assert any("Restore" in m["payload"]["message"] for m in messages
+                           if m["kind"] == "plan_proposed")
+                holds = [m["payload"]["message"] for m in messages
+                         if m["kind"] == "recovery_verified"]
+                assert "Verified action scope" in holds[0]
+                if outcome == "bad_hold":
+                    assert "Recovery NOT verified" in holds[-1]
+                if outcome == "concurrent_edit":
+                    assert any(m["kind"] == "action_refused" for m in messages)
+                if outcome == "success":
+                    assert len(holds) == 2 and "Verified action scope" in holds[1]
+                    assert any(m["kind"] == "incident_resolved" for m in messages)
             if outcome == "success" and os.getenv("T04_INTEGRATED_TEST") == "1":
                 from t04_bridge import verify_offline_extension_bridge
 

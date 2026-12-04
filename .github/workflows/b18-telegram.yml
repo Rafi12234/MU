@@ -7,6 +7,7 @@ on:
       - 'app/api/routes/**'
       - 'app/extension_flags.py'
       - 'tests/**/test_b18_telegram*.py'
+      - 'tests/integration/test_b15_progressive.py'
       - 'infra/compose/docker-compose.yml'
       - '.github/workflows/b18-telegram.yml'
       - 'docs/RELEASE_CANDIDATE.md'
@@ -17,6 +18,7 @@ on:
       - 'app/api/routes/**'
       - 'app/extension_flags.py'
       - 'tests/**/test_b18_telegram*.py'
+      - 'tests/integration/test_b15_progressive.py'
       - 'infra/compose/docker-compose.yml'
       - '.github/workflows/b18-telegram.yml'
       - 'docs/RELEASE_CANDIDATE.md'
@@ -45,11 +47,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
       - run: uv python install 3.12
-      - run: uv sync --extra dev --frozen
+      - run: uv sync --extra dev --extra extensions --frozen
       - run: uv run --no-sync ruff check app extensions tests scripts
       - run: uv run --no-sync mypy app extensions
       - run: uv run --no-sync pytest -q tests/unit/test_b18_telegram.py
       - run: uv run --no-sync alembic upgrade head
       - run: uv run --no-sync python -m app.adapters.storage.seed
       - run: uv run --no-sync pytest -q tests/integration/test_b18_telegram_db.py
+      - run: B18_INTEGRATED_TEST=1 uv run --no-sync pytest -q tests/integration/test_b15_progressive.py
       - run: docker compose -f infra/compose/docker-compose.yml --profile telegram config --quiet

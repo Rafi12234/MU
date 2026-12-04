@@ -11,6 +11,7 @@ from typing import Any
 import httpx
 from sqlalchemy import text
 
+from app.adapters.notifications.audit import delivery_event_on
 from app.adapters.notifications.message import SILENT, TITLES
 from app.adapters.notifications.telegram import (
     Delivery,
@@ -54,6 +55,9 @@ class Worker:
                     UPDATE notifications SET state='FAILED',last_error='retry_budget_exhausted'
                     WHERE id=:id
                 """), {"id": row["id"]})
+                delivery_event_on(conn, row["id"], row["event_id"], row["notification_kind"],
+                                  row["recipient_alias"], row["payload_digest"],
+                                  "FAILED", row["attempts"], "retry_budget_exhausted")
                 return None
             conn.execute(text("""
                 UPDATE outbox_jobs SET state='LEASED',lease_owner=:owner,
@@ -108,6 +112,9 @@ class Worker:
                     WHERE id=:id
                 """), {"state": notification, "attempts": job["attempts"],
                        "error": result.error, "id": job["id"]})
+                delivery_event_on(conn, job["id"], job["event_id"], job["notification_kind"],
+                                  job["recipient_alias"], job["payload_digest"],
+                                  notification, job["attempts"], result.error)
 
     def run_once(self) -> bool:
         if not telegram_enabled():

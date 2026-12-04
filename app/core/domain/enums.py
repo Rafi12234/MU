@@ -117,6 +117,9 @@ class HistoryEventType(StrEnum):
     EXPANSION_HELD = "expansion_held"
     TWIN_REPORT_RECORDED = "twin_report_recorded"
     TELEGRAM_TEST_REQUESTED = "telegram_test_requested"
+    NOTIFICATION_SENT = "notification_sent"
+    NOTIFICATION_FAILED = "notification_failed"
+    NOTIFICATION_BLOCKED = "notification_blocked"
 
 
 class ErrorCode(StrEnum):
