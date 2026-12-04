@@ -2,7 +2,6 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
-
 from extensions.checkpoints.policy import Checkpoint, Observation, compensation_allowed, next_step
 from extensions.twin.simulator import Candidate, Snapshot, compare
 
