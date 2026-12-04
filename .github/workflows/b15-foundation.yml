@@ -1,0 +1,31 @@
+name: B15 offline foundation
+on:
+  push:
+    paths:
+      - 'extensions/twin/**'
+      - 'extensions/checkpoints/**'
+      - 'tests/unit/test_b15_foundation.py'
+      - '.github/workflows/b15-foundation.yml'
+      - 'uv.lock'
+  pull_request:
+    paths:
+      - 'extensions/twin/**'
+      - 'extensions/checkpoints/**'
+      - 'tests/unit/test_b15_foundation.py'
+      - '.github/workflows/b15-foundation.yml'
+      - 'uv.lock'
+permissions:
+  contents: read
+jobs:
+  offline-foundation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv python install 3.12
+      - run: uv sync --extra dev --extra extensions --frozen
+      - run: uv run --no-sync python -c "import simpy"
+      - run: uv run --no-sync ruff check extensions tests/unit/test_b15_foundation.py
+      - run: uv run --no-sync mypy app extensions
+      - run: uv run --no-sync pytest -q -rs tests/unit/test_b15_foundation.py
