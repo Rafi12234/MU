@@ -45,3 +45,32 @@ jobs:
         run: docker compose -f infra/compose/docker-compose.yml logs --tail=80
       - if: always()
         run: docker compose -f infra/compose/docker-compose.yml down -v
+
+  postgres-integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ci_test
+          POSTGRES_PASSWORD: ci_test_only
+          POSTGRES_DB: cha_bagan_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd 'pg_isready -U ci_test -d cha_bagan_test'
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      POSTGRES_URL: postgresql+psycopg://ci_test:ci_test_only@localhost:5432/cha_bagan_test
+      POSTGRES_TEST_URL: postgresql+psycopg://ci_test:ci_test_only@localhost:5432/cha_bagan_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv python install 3.12
+      - run: uv sync --extra dev --frozen
+      - run: uv run alembic upgrade head
+      - run: uv run alembic upgrade head
+      - run: uv run python -m app.adapters.storage.schema_check
+      - run: uv run python -m app.adapters.storage.seed
+      - run: uv run python -m app.adapters.storage.seed
+      - run: uv run pytest -q tests/integration/test_postgres_audit_outbox.py
