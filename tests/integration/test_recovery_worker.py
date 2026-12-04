@@ -99,3 +99,35 @@ def test_approval_queue_effect_and_replay(monkeypatch: pytest.MonkeyPatch, tmp_p
         assert replay.json()["original_outcome"]["after"] == "3"
         assert client.post(endpoint+"/closure", headers=headers,
                            json={**actor, "note": "too early"}).status_code == 409
+        verified_run = "RUN-VER-" + suffix
+        with db.transaction() as conn:
+            repo.insert_on(conn, "fixture_runs", {
+                "run_id": verified_run, "scenario_code": "test-recovered",
+                "adapter_mode": "fixture", "window_start": now,
+                "window_end": now+timedelta(minutes=2), "source_digest": "b"*64,
+            })
+            for i in range(2):
+                identifier = f"VER-OBS-{suffix}-{i}"
+                repo.insert_on(conn, "request_observations", {
+                    "id": identifier, "run_id": verified_run, "raw_req_id": identifier,
+                    "timestamp": now+timedelta(minutes=i, seconds=1), "route": "/pay",
+                    "service": "payments-api", "outcome": "success",
+                    "attempt_number": 1, "latency_ms": 1,
+                })
+            repo.insert_on(conn, "config_revisions", {
+                "id": "VER-" + rev, "run_id": verified_run, "external_id": "VER-" + rev,
+                "source_type": "git", "repository": "isolated", "path": "deployment.yaml",
+                "object_kind": "Deployment", "object_name": "payments-api",
+                "field": "spec.replicas", "previous_value": "1", "current_value": "3",
+                "commit_sha": "b"*40, "author": "fixture-bot",
+                "committed_at": now, "message": "synthetic observed restoration",
+            })
+        verified = client.post(endpoint+"/verification", headers=headers, json={
+            **actor, "verification_run_id": verified_run,
+        })
+        assert verified.status_code == 200, verified.text
+        assert verified.json()["verified"] is True
+        closed = client.post(endpoint+"/closure", headers=headers,
+                             json={**actor, "note": "fixture recovery verified"})
+        assert closed.status_code == 200, closed.text
+        assert closed.json()["status"] == "RESOLVED"

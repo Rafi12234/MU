@@ -116,14 +116,16 @@ def check_action(
         table.c.action_id == action["id"], table.c.plan_id == action["plan_id"],
     ).order_by(table.c.decided_at.desc(), table.c.id.desc()).limit(1)).mappings().one_or_none()
     approval = None
-    if approval_row is not None and approval_row["expires_at"] > datetime.now(UTC):
-        if approval_row["target_version"] == revision["id"]:
-            approval = ApprovalRecord(
-                approval_row["id"], approval_row["plan_id"], approval_row["action_id"],
-                ApprovalDecision(approval_row["decision"]), approval_row["args_digest"],
-                approval_row["approver_actor"], Role(approval_row["approver_role"]),
-                approval_row["rationale"], approval_row["decided_at"],
-            )
+    if (
+        approval_row is not None and approval_row["expires_at"] > datetime.now(UTC)
+        and approval_row["target_version"] == revision["id"]
+    ):
+        approval = ApprovalRecord(
+            approval_row["id"], approval_row["plan_id"], approval_row["action_id"],
+            ApprovalDecision(approval_row["decision"]), approval_row["args_digest"],
+            approval_row["approver_actor"], Role(approval_row["approver_role"]),
+            approval_row["rationale"], approval_row["decided_at"],
+        )
     if approval is None:
         raise DomainError(ErrorCode.APPROVAL_REQUIRED, "Valid exact approval required",
                           "Approve this action and target revision", 409)
@@ -236,7 +238,9 @@ def plan(id: str, payload: PlanInput, principal: CurrentPrincipal,
         target = f'{revision["object_kind"]}/{revision["object_name"]}'
         # The initial executor supports a single scoped fixture rollback only.
         if len(payload.actions) != 1:
-            raise InvalidInputError("Unsupported plan", "One scoped rollback is currently supported")
+            raise InvalidInputError(
+                "Unsupported plan", "One scoped rollback is currently supported",
+            )
         request = payload.actions[0]
         if request.get("action") != "roll_back" or request.get("target") != target:
             raise InvalidInputError("Unsupported action", "Choose the attributed rollback target")
@@ -264,6 +268,11 @@ def plan(id: str, payload: PlanInput, principal: CurrentPrincipal,
             "blast_radius": list(action.blast_radius_services), "requires_approval": True,
             "action_number": 1,
         })
+        if row["status"] == "ATTRIBUTED":
+            planning = transition(conn, repo, row, "PLANNING")
+            event_on(conn, id, HistoryEventType.STAGE_TRANSITIONED, principal,
+                     "Planning started", row, planning)
+            row = planning
         after = transition(conn, repo, row, "AWAITING_APPROVAL")
         event_on(conn, id, HistoryEventType.PLAN_PROPOSED, principal,
                  "Scoped fixture rollback proposed; no execution", row, after)
