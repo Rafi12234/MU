@@ -9,7 +9,6 @@ import uuid
 from datetime import UTC, datetime
 
 import httpx
-
 from app.adapters.telemetry import MetricSample, MetricSeries
 from app.adapters.telemetry.otel_replayer import OTelReplayer
 from scripts.smoke_telemetry import wait_for

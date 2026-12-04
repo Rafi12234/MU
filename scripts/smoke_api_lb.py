@@ -17,7 +17,8 @@ def main() -> None:
     parsed = make_url(url)
     assert parsed.host in {"localhost", "127.0.0.1", "::1"}
     assert parsed.database == "cha_bagan_test"
-    env = {**os.environ, "POSTGRES_URL": url, "AUTH_DEMO_ENABLED": "true", "REQUIRE_WORKER": "false",
+    env = {**os.environ, "POSTGRES_URL": url, "AUTH_DEMO_ENABLED": "true",
+           "REQUIRE_WORKER": "false",
            "AUTH_SIGNING_SECRET": "test-only-secret-0123456789-abcdef"}
     processes = []
     container = ""
