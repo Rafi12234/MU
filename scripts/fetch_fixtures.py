@@ -94,7 +94,11 @@ def inventory(tree: dict[str, object]) -> dict[str, tuple[str, int, str]]:
         size, sha = entry.get("size"), entry.get("sha")
         if not isinstance(size, int) or not 0 < size <= 10_000_000:
             raise ValueError("Invalid fixture size")
-        if not isinstance(sha, str) or len(sha) != 40 or any(c not in "0123456789abcdef" for c in sha):
+        if (
+            not isinstance(sha, str)
+            or len(sha) != 40
+            or any(c not in "0123456789abcdef" for c in sha)
+        ):
             raise ValueError("Invalid fixture Git digest")
         result[dest] = (source, size, sha)
     missing = required_paths() - result.keys()
@@ -126,7 +130,8 @@ def import_fixtures(destination: Path) -> int:
             f"Commit: `{COMMIT}`", f"Tree: `{TREE}`",
             f"Fetched (UTC): {datetime.now(UTC).isoformat()}", "",
             "Original bytes verified against pinned Git blob IDs and sizes.",
-            "Q/R inputs are adversarial runtime test data; never supply them to a coding agent.", "",
+            "Q/R inputs are adversarial runtime test data; never supply them to a coding agent.",
+            "",
             "| Destination | Upstream path | Bytes | SHA-256 |", "|---|---|---:|---|",
             *rows, "",
         ]
