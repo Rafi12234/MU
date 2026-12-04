@@ -11,10 +11,11 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select } from "@/components/ui/primitives";
 import { StateBoundary, ErrorView } from "@/components/StateViews";
+import { AuditTimeline } from "@/components/IncidentVisuals";
 
 type Row = Record<string, unknown>;
 const ladder = ["retry_with_backoff","refresh","circuit_break","fall_back","roll_back","quarantine","escalate"];
-const inputClass = "block w-full rounded-md border border-input bg-background p-2 text-sm";
+const inputClass = "input-glow block w-full rounded-xl border border-input bg-background/80 p-2 text-sm dark:border-[#1e3a42] dark:bg-[#071015]/80";
 function record(value: unknown): Row {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Row : {};
 }
@@ -38,7 +39,7 @@ function Outcome({value}:{value:unknown}) {
   return <Badge variant={value===false?"destructive":"outline"}>{value===true?"Confirmed":value===false?"Not confirmed":"Unknown"}</Badge>;
 }
 
-function ExtensionEvidence({incidentId,actions}:{incidentId:string;actions:Row[]}) {
+export function ExtensionEvidence({incidentId,actions,readOnly=false}:{incidentId:string;actions:Row[];readOnly?:boolean}) {
   const {token,actorId,permissions}=useAuth();
   const qc=useQueryClient();
   const simulation=useMutation({mutationFn:(action:Row)=>apiClient.simulatePlan(incidentId,{
@@ -63,9 +64,9 @@ function ExtensionEvidence({incidentId,actions}:{incidentId:string;actions:Row[]
       <StateBoundary loading={q.isLoading} empty={!q.data} error={errorInfo(q.error)}>
         {q.data&&<>
           <p className="text-sm">Twin: {q.data.twin_enabled?"configured on":"off"} · Q-011: {q.data.synthesis_enabled?"configured on":"off"} · checkpoints: {q.data.checkpoints_enabled?"configured on":"off"}</p>
-          {q.data.twin_enabled&&permissions.includes("plan:write")&&actions.filter(a=>a.execution_state==="PROPOSED"&&a.action==="roll_back").map(a=><Button key={String(a.id)} variant="outline" disabled={simulation.isPending} onClick={()=>simulation.mutate(a)}>Simulate {str(a.target)}</Button>)}
+          {!readOnly&&q.data.twin_enabled&&permissions.includes("plan:write")&&actions.filter(a=>a.execution_state==="PROPOSED"&&a.action==="roll_back").map(a=><Button key={String(a.id)} variant="outline" disabled={simulation.isPending} onClick={()=>simulation.mutate(a)}>Simulate {str(a.target)}</Button>)}
           {simulation.error&&<ErrorView {...errorInfo(simulation.error)!}/>}
-          {q.data.checkpoints_enabled&&permissions.includes("plan:write")&&(q.data.progressive_candidates?.length??0)>1&&<div className="space-y-2 border border-border rounded p-2">
+          {!readOnly&&q.data.checkpoints_enabled&&permissions.includes("plan:write")&&(q.data.progressive_candidates?.length??0)>1&&<div className="space-y-2 border border-border rounded p-2">
             <b>Observed partition group — separate approval and hold per route</b>
             {q.data.progressive_candidates.map(s=><p key={s.revision_id} className="text-xs break-all">{s.route} · {s.target} · {s.revision_id}</p>)}
             <Button disabled={progressive.isPending} onClick={()=>progressive.mutate(q.data!.progressive_candidates)}>Propose scoped progressive plan</Button>
@@ -134,7 +135,7 @@ function RecoveryDetail({detail,verification}:{detail:IncidentDetailDto;verifica
     <Card><CardHeader><CardTitle>{inc.id}</CardTitle></CardHeader><CardContent className="space-y-2"><p>{inc.summary}</p><div className="flex flex-wrap gap-2"><Badge variant="outline">{inc.status}</Badge><Badge variant="outline">Autonomy {inc.autonomy_level??"unknown"}</Badge><Badge variant={control.data?.kill_switch_active===true?"destructive":"outline"}>Kill switch: {control.data?.kill_switch_active===true?"ACTIVE":control.data?.kill_switch_active===false?"off":"unknown"}</Badge></div><p className="text-sm text-muted-foreground">Fixture simulator or explicitly enabled isolated GitHub/Argo demo. No production writes.</p><Link className="text-primary underline text-sm" to={"/incidents/"+encodeURIComponent(inc.id)}>Inspect attribution and evidence</Link></CardContent></Card>
     <ExtensionEvidence incidentId={inc.id} actions={actions}/>
     {!verification ? <>
-      <Card><CardHeader><CardTitle>Recovery ladder</CardTitle></CardHeader><CardContent className="space-y-3"><ol className="grid gap-2 sm:grid-cols-2">{ladder.map((step,i)=><li key={step} className="border border-border rounded p-2 text-sm"><strong>{i+1}. {step.replaceAll("_"," ")}</strong><p className="text-xs text-muted-foreground">{step==="roll_back"?"Supported scoped rollback":step==="escalate"?"Human escalation decision":"Not connected to an executor"}</p></li>)}</ol><p className="text-sm">The server generates the exact rollback arguments from the confirmed revision; approval and safety checks are mandatory.</p><label>Execution adapter<Select value={adapter} onChange={e=>setAdapter(e.target.value==="github_demo"?"github_demo":"fixture")}><option value="fixture">Isolated fixture simulator</option><option value="github_demo">Dedicated GitHub/Argo demo (requires configuration)</option></Select></label><Button disabled={busy||!allow("plan:write")||!detail.attribution||!["ATTRIBUTED","PLANNING"].includes(inc.status)} onClick={()=>mutation.mutate({kind:"plan"})}>Propose scoped rollback</Button></CardContent></Card>
+      <Card><CardHeader><CardTitle>Recovery ladder</CardTitle></CardHeader><CardContent className="space-y-3"><ol className="grid gap-2 sm:grid-cols-2">{ladder.map((step,i)=><li key={step} className="border border-border rounded p-2 text-sm"><strong>{i+1}. {step.replaceAll("_"," ")}</strong><p className="text-xs text-muted-foreground">{step==="roll_back"?"Supported scoped rollback":step==="escalate"?"Human escalation decision":"Not connected to an executor"}</p></li>)}</ol><p className="text-sm">The server generates the exact rollback arguments from the confirmed revision; approval and safety checks are mandatory.</p><label>Execution adapter<Select className="block w-full" value={adapter} onChange={e=>setAdapter(e.target.value==="github_demo"?"github_demo":"fixture")}><option value="fixture">Isolated fixture simulator</option><option value="github_demo">Dedicated GitHub/Argo demo (requires configuration)</option></Select></label><Button disabled={busy||!allow("plan:write")||!detail.attribution||!["ATTRIBUTED","PLANNING"].includes(inc.status)} onClick={()=>mutation.mutate({kind:"plan"})}>Propose scoped rollback</Button></CardContent></Card>
       {detail.plans.map(p=><Card key={String(p.id)}><CardHeader><CardTitle>Plan {str(p.id)}</CardTitle><p className="text-xs">{str(p.approval_state)} · {str(p.ladder_level)}</p></CardHeader><CardContent><p className="text-sm">Recorded safety verdict: {str(p.safety_verdict)}</p><p className="text-xs break-all">Plan digest: {str(p.plan_digest)}</p></CardContent></Card>)}
       {!actions.length && <p>No persisted recovery actions yet.</p>}
       {actions.map(a=>{
@@ -145,8 +146,8 @@ function RecoveryDetail({detail,verification}:{detail:IncidentDetailDto;verifica
         return <Card key={id}><CardHeader><CardTitle>{str(a.action)} · {str(a.target)}</CardTitle><Badge variant="outline">{str(a.execution_state)}</Badge></CardHeader><CardContent className="space-y-3">
           <p className="text-xs break-all">Action {id} · {str(a.idempotency_class)} · {str(a.reversibility)}</p><p className="text-sm break-all">Field: {str(args.field)}</p><div className="grid grid-cols-2 gap-2"><div className="rounded border border-border p-3 break-all"><p className="text-xs">Current</p><code>{str(args.current_value)}</code></div><div className="rounded border border-border p-3 break-all"><p className="text-xs">Rollback target</p><code>{str(args.previous_value)}</code></div></div>
           <p className="text-xs break-all">Target revision: {str(args.revision_id)}</p><p className="text-xs break-all">Exact arguments digest: {str(a.args_digest)}</p><p className="text-xs break-all">Idempotency key: {str(a.idempotency_key)}</p><p className="text-sm">Blast radius: {str(a.blast_radius)}</p>
-          <p className="text-sm">Dry run: {str(a.dry_run_verdict)} · external operation: {str(a.external_op_ref)}</p><p className="text-sm">{args.gitops?"Git/CI/sync: inspect exact recorded saga state; live symptom verification remains independent.":"Fixture simulator outcome; no hosted Git operations."}</p>{a.outcome_payload!=null&&<pre className="whitespace-pre-wrap break-all text-xs border border-border rounded p-2">{JSON.stringify(a.outcome_payload,null,2)}</pre>}
-          {args.gitops!=null&&<pre className="whitespace-pre-wrap break-all text-xs border border-border rounded p-2">{JSON.stringify(args.gitops,null,2)}</pre>}
+          <p className="text-sm">Dry run: {str(a.dry_run_verdict)} · external operation: {str(a.external_op_ref)}</p><p className="text-sm">{args.gitops?"Git/CI/sync: inspect exact recorded saga state; live symptom verification remains independent.":"Fixture simulator outcome; no hosted Git operations."}</p>{a.outcome_payload!=null&&<div className="rounded-xl border border-border/70 bg-background/60 p-3 space-y-2"><div className="flex flex-wrap items-center justify-between gap-2 text-xs"><span className="font-semibold">{args.gitops?"Recorded GitOps outcome":"Recorded simulator outcome"}</span><Badge variant="outline">{str(record(a.outcome_payload).status ?? a.execution_state)}</Badge></div><div className="grid gap-1.5 sm:grid-cols-2 text-xs">{Object.entries(record(a.outcome_payload)).slice(0,6).map(([k,v])=><div key={k} className="rounded border border-border/50 bg-background px-2 py-1 flex items-center justify-between gap-2"><span className="text-muted-foreground">{k}</span><span className="font-mono truncate">{typeof v==="object"?JSON.stringify(v):str(v)}</span></div>)}</div><details><summary className="cursor-pointer text-xs text-primary">Raw outcome JSON</summary><pre className="mt-1 whitespace-pre-wrap break-all text-xs border border-border rounded p-2">{JSON.stringify(a.outcome_payload,null,2)}</pre></details></div>}
+          {args.gitops!=null&&<details><summary className="text-sm cursor-pointer">Approved GitOps scope</summary><pre className="whitespace-pre-wrap break-all text-xs border border-border rounded p-2">{JSON.stringify(args.gitops,null,2)}</pre></details>}
           <p className="text-sm">Exact unexpired approval: {approved?"present":"not present"}</p>
           {detail.approvals.filter(ap=>ap.action_id===a.id).map(ap=><div key={String(ap.id)} className="border-l-2 border-border pl-3 text-xs"><p>{str(ap.decision)} · {str(ap.approver_actor)} · expires {str(ap.expires_at)}</p><p>{str(ap.rationale)}</p></div>)}
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={reviewed===id} onChange={e=>setReviewed(e.target.checked?id:"")} disabled={!allow("approve")||!awaiting||busy}/> I reviewed the exact field change and digest</label>
@@ -158,11 +159,39 @@ function RecoveryDetail({detail,verification}:{detail:IncidentDetailDto;verifica
       })}
     </> : <>
       <Card><CardHeader><CardTitle>Independent recovery verification</CardTitle></CardHeader><CardContent className="space-y-3"><p className="text-sm">Choose a distinct persisted fixture run with a later observation window. The server derives cause removal and symptom recovery from evidence; neither value can be entered manually.</p><label>Verification run<Select className="block w-full" value={run} onChange={e=>setRun(e.target.value)}><option value="">Select later fixture run</option>{later.map(r=><option key={String(r.run_id)} value={String(r.run_id)}>{str(r.run_id)} · {str(r.window_start)}</option>)}</Select></label><Button disabled={!allow("verify")||inc.status!=="VERIFYING"||!later.some(r=>r.run_id===run)||busy} onClick={()=>mutation.mutate({kind:"verify"})}>Evaluate observed recovery</Button>{!later.length&&<p className="text-sm text-muted-foreground">No suitable later fixture run available.</p>}</CardContent></Card>
-      {detail.verifications.map(v=><Card key={String(v.id)}><CardHeader><CardTitle>{str(v.verification_status)}</CardTitle><p className="text-xs">{str(v.created_at)} · {str(v.verified_by)}</p></CardHeader><CardContent className="space-y-2"><p className="flex items-center gap-2">Cause removed <Outcome value={v.cause_removed}/></p><p className="flex items-center gap-2">Symptom resolved <Outcome value={v.symptom_resolved}/></p><p className="text-sm">Before SLI {percent(v.before_sli as string|number|null)} · after SLI {percent(v.after_sli as string|number|null)}</p><p className="text-sm">Required hold {str(v.hold_seconds)}s · coverage {str(v.coverage_pct)}%</p><p className="text-sm">Window: {str(v.evaluation_window_start)} — {str(v.evaluation_window_end)}</p><p className="text-sm">Metastable storm: {str(v.metastable_storm)}</p><details><summary className="text-sm cursor-pointer">Evidence IDs</summary><pre className="whitespace-pre-wrap break-all text-xs">{str(v.evidence_ids)}</pre></details></CardContent></Card>)}
+      {detail.verifications.map(v=>{
+        const beforeNum = v.before_sli != null ? Math.min(100, Math.max(0, Number(v.before_sli) * 100)) : null;
+        const afterNum = v.after_sli != null ? Math.min(100, Math.max(0, Number(v.after_sli) * 100)) : null;
+        const covNum = v.coverage_pct != null ? Math.min(100, Math.max(0, Number(v.coverage_pct))) : 0;
+        const evIds = Array.isArray(v.evidence_ids) ? v.evidence_ids.map(String) : [];
+        return <Card key={String(v.id)} data-testid="verification-visual-card"><CardHeader><CardTitle>{str(v.verification_status)}</CardTitle><p className="text-xs text-muted-foreground">{str(v.created_at)} · {str(v.verified_by)}</p></CardHeader><CardContent className="space-y-3">
+          <div className="grid gap-2 sm:grid-cols-2">
+            <div className="rounded-lg border border-border/60 bg-background/60 p-2.5 flex items-center justify-between text-sm"><span>Cause removed</span><Outcome value={v.cause_removed}/></div>
+            <div className="rounded-lg border border-border/60 bg-background/60 p-2.5 flex items-center justify-between text-sm"><span>Symptom resolved</span><Outcome value={v.symptom_resolved}/></div>
+          </div>
+          <div className="rounded-xl border border-border/60 bg-background/60 p-3 space-y-2 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="font-medium">Before vs. After SLI</span>
+              {beforeNum!=null && afterNum!=null && <Badge variant={afterNum>=beforeNum?"secondary":"destructive"} className="font-mono">{afterNum>=beforeNum?"+":""}{(afterNum-beforeNum).toFixed(2)}pp</Badge>}
+            </div>
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2"><span className="w-12 text-muted-foreground">Before</span><div className="h-2.5 flex-1 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-amber-500" style={{width:`${beforeNum??0}%`}}/></div><span className="w-16 text-right font-mono tabular-nums">{percent(v.before_sli as string|number|null)}</span></div>
+              <div className="flex items-center gap-2"><span className="w-12 text-muted-foreground">After</span><div className="h-2.5 flex-1 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{width:`${afterNum??0}%`}}/></div><span className="w-16 text-right font-mono tabular-nums">{percent(v.after_sli as string|number|null)}</span></div>
+            </div>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-3 text-xs">
+            <div className="rounded-lg border border-border/60 bg-background/60 p-2.5"><p className="text-muted-foreground">Required hold</p><p className="font-mono font-semibold text-sm">{str(v.hold_seconds)}s</p></div>
+            <div className="rounded-lg border border-border/60 bg-background/60 p-2.5 space-y-1"><div className="flex justify-between"><span className="text-muted-foreground">Coverage</span><span className="font-mono font-semibold">{str(v.coverage_pct)}%</span></div><div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{width:`${covNum}%`}}/></div></div>
+            <div className="rounded-lg border border-border/60 bg-background/60 p-2.5"><p className="text-muted-foreground">Metastable storm</p><Badge variant={v.metastable_storm===true?"destructive":"secondary"} className="mt-0.5">{v.metastable_storm===true?"Detected":"None"}</Badge></div>
+          </div>
+          <p className="text-xs text-muted-foreground">Window: {str(v.evaluation_window_start)} — {str(v.evaluation_window_end)}</p>
+          <div className="flex flex-wrap items-center gap-1.5 text-xs"><span className="text-muted-foreground">Evidence IDs:</span>{evIds.length?evIds.map(eid=><Badge key={eid} variant="outline" className="font-mono text-[10px]">{eid}</Badge>):<span>{str(v.evidence_ids)}</span>}</div>
+        </CardContent></Card>;
+      })}
       <Card><CardHeader><CardTitle>Human closure</CardTitle></CardHeader><CardContent className="space-y-2"><p className="text-sm">{canClose(detail)?"Latest executed action has verified recovery.":"Closure blocked: latest executed action must have verified cause and symptoms."}</p><label>Closure note<textarea className={inputClass} value={closure} maxLength={1000} onChange={e=>setClosure(e.target.value)}/></label><Button disabled={!allow("close")||!canClose(detail)||!closure.trim()||busy} onClick={()=>mutation.mutate({kind:"close"})}>Close verified incident</Button></CardContent></Card>
     </>}
     {message&&<p role="status">{message}</p>}{error&&<ErrorView {...error}/>}
-    <Card><CardHeader><CardTitle>Recorded action timeline</CardTitle></CardHeader><CardContent className="space-y-2">{detail.history.map(e=><div key={e.id} className="border-l-2 border-border pl-3 text-sm"><strong>{e.event_type}</strong> · {e.actor}<p className="text-xs text-muted-foreground">{e.timestamp}</p><p>{e.note}</p></div>)}</CardContent></Card>
+    <AuditTimeline title="Recorded action timeline" events={detail.history}/>
   </div>;
 }
 
@@ -172,5 +201,5 @@ export function RecoveryPage({verification=false}:{verification?:boolean}) {
   const root=verification?"/verification":"/plans";
   const incidents=useQuery({queryKey:["incidents",token],queryFn:()=>apiClient.getIncidents(),enabled:!!token&&!id});
   const detail=useQuery({queryKey:["incident",token,id],queryFn:()=>apiClient.getIncident(id!),enabled:!!token&&!!id,refetchInterval:5000});
-  return <div className="space-y-4"><h1 className="text-2xl font-semibold">{verification?"Verification & Closure":"Plans & Approvals"}</h1>{!token?<p>Switch to a demo role to connect.</p>:id?<><Link className="text-primary underline" to={root}>Back to incident selection</Link><StateBoundary loading={detail.isLoading} empty={!detail.data} error={errorInfo(detail.error)}>{detail.data&&<RecoveryDetail key={id} detail={detail.data} verification={verification}/>}</StateBoundary></>:<StateBoundary loading={incidents.isLoading} empty={!incidents.data?.length} error={errorInfo(incidents.error)}>{incidents.data?.map(i=><Card key={i.id}><CardContent className="p-4"><Link className="text-primary underline" to={root+"/"+encodeURIComponent(i.id)}>{i.id}</Link><p>{i.summary}</p><p className="text-xs">{i.service} · {i.status}</p></CardContent></Card>)}</StateBoundary>}</div>;
+  return <div className="space-y-4"><h1 className="text-2xl font-bold tracking-tight gradient-text">{verification?"Verification & Closure":"Plans & Approvals"}</h1>{!token?<p>Switch to a demo role to connect.</p>:id?<><Link className="text-primary underline" to={root}>Back to incident selection</Link><StateBoundary loading={detail.isLoading} empty={!detail.data} error={errorInfo(detail.error)}>{detail.data&&<RecoveryDetail key={id} detail={detail.data} verification={verification}/>}</StateBoundary></>:<StateBoundary loading={incidents.isLoading} empty={!incidents.data?.length} error={errorInfo(incidents.error)}>{incidents.data?.map(i=><Card key={i.id} className="glass-card-lift"><CardContent className="p-4"><Link className="text-primary underline" to={root+"/"+encodeURIComponent(i.id)}>{i.id}</Link><p>{i.summary}</p><p className="text-xs">{i.service} · {i.status}</p></CardContent></Card>)}</StateBoundary>}</div>;
 }

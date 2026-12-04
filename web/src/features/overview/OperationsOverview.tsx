@@ -6,12 +6,14 @@ import { useAuth } from "@/lib/auth-context";
 import type { BudgetingStrategy, SloDto } from "@/lib/contracts";
 import { errorInfo, percent } from "@/lib/presentation";
 import { StateBoundary, ErrorView } from "@/components/StateViews";
+import { RevealOnScroll } from "@/components/RevealOnScroll";
+import { ServiceTopologyGraph } from "@/components/ServiceTopologyGraph";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/primitives";
 
-const inputClass = "block w-full rounded-md border border-input bg-background p-2 text-sm";
+const inputClass = "input-glow block w-full rounded-xl border border-input bg-background/80 p-2 text-sm dark:border-[#1e3a42] dark:bg-[#071015]/80";
 const ruleKeys: Record<string, string> = {
   exclude_canary_rollout: "exclude_canary",
   exclude_local_rate_limiter: "exclude_mesh_rejected",
@@ -59,26 +61,74 @@ function SloEditor({ slo }: { slo: SloDto }) {
 }
 function SloPanel({ slo }: { slo: SloDto }) {
   const ev = slo.current_evaluation;
-  return <Card>
+  return <RevealOnScroll><Card className="shine-effect">
     <CardHeader><CardTitle>{slo.service}</CardTitle><p className="text-xs text-muted-foreground">Objective {percent(slo.objective)} · {slo.window_days} days · {slo.strategy}</p></CardHeader>
     <CardContent className="space-y-4">
       {ev ? <>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {[["Eligible SLI",percent(ev.sli_value)],["Raw error rate",percent(ev.raw_error_rate)],["Eligible requests",ev.denominator_eligible.toLocaleString()],["Budget remaining",percent(ev.error_budget_remaining)]].map(([label,value]) => <div key={label} className="rounded-md border border-border bg-background p-3"><div className="text-xs text-muted-foreground">{label}</div><div className="text-xl font-semibold tabular-nums">{value}</div></div>)}
+          {[["Eligible SLI",percent(ev.sli_value)],["Raw error rate",percent(ev.raw_error_rate)],["Eligible requests",ev.denominator_eligible.toLocaleString()],["Budget remaining",percent(ev.error_budget_remaining)]].map(([label,value]) => <div key={label} className="glass-card glass-card-lift rounded-xl border border-border/60 bg-background/80 p-3 dark:bg-[#071015]/80"><div className="text-xs text-muted-foreground">{label}</div><div className="text-xl font-semibold tabular-nums text-foreground">{value}</div></div>)}
         </div>
         <p className="text-xs text-muted-foreground">{ev.numerator_success} successful / {ev.denominator_eligible} eligible · {ev.raw_total} raw · coverage {percent(ev.coverage)} · {ev.budget_basis ?? "Budget basis not supplied"}</p>
         {ev.low_traffic_triggered && <Badge variant="outline">Low traffic — interpret cautiously</Badge>}
         <h4 className="font-semibold text-sm">Paired burn windows</h4>
         <div className="overflow-x-auto"><Table><TableHeader><TableRow>{["Tier","Long","Short","Threshold","State"].map(c=><TableHead key={c}>{c}</TableHead>)}</TableRow></TableHeader><TableBody>{ev.tier_evaluations.map(t=><TableRow key={t.tier}><TableCell>{t.tier} · {t.name}</TableCell><TableCell>{Number(t.long_burn_rate).toFixed(2)}×</TableCell><TableCell>{Number(t.short_burn_rate).toFixed(2)}×</TableCell><TableCell>{t.threshold}×</TableCell><TableCell><Badge variant={t.firing?"destructive":"outline"}>{t.firing?"Firing":"Not firing"}</Badge></TableCell></TableRow>)}</TableBody></Table></div>
         <h4 className="font-semibold text-sm">Exclusions and counterfactuals</h4>
-        {Object.keys(ev.excluded_counts).length === 0 ? <p className="text-sm">No exclusion counts supplied.</p> : Object.entries(ev.excluded_counts).map(([k,v])=><p className="text-sm" key={k}>{k}: {v} removed · without rule {percent(ev.counterfactual_sli[k])}</p>)}
+        {Object.keys(ev.excluded_counts).length === 0 ? <p className="text-sm">No exclusion counts supplied.</p> : (
+          <div className="space-y-3 rounded-xl border border-border/60 bg-background/60 p-3" data-testid="slo-exclusions-visual">
+            {(() => {
+              const rawTotal = Math.max(1, ev.raw_total);
+              const eligiblePct = Math.min(100, (ev.denominator_eligible / rawTotal) * 100);
+              const colors = ["bg-amber-500", "bg-cyan-500", "bg-rose-500", "bg-violet-500"];
+              const entries = Object.entries(ev.excluded_counts);
+              return (
+                <>
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-xs text-muted-foreground">
+                      <span>Raw traffic breakdown ({ev.raw_total.toLocaleString()} total)</span>
+                      <span className="font-mono tabular-nums">{eligiblePct.toFixed(1)}% eligible</span>
+                    </div>
+                    <div className="flex h-3 w-full overflow-hidden rounded-full bg-muted">
+                      <div className="h-full bg-primary transition-all duration-500" style={{ width: `${eligiblePct}%` }} title={`Eligible: ${ev.denominator_eligible.toLocaleString()}`} />
+                      {entries.map(([k, v], idx) => (
+                        <div key={k} className={`h-full ${colors[idx % colors.length]} transition-all duration-500`} style={{ width: `${Math.min(100, (v / rawTotal) * 100)}%` }} title={`${k}: ${v.toLocaleString()}`} />
+                      ))}
+                    </div>
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    {entries.map(([k, v], idx) => {
+                      const cf = ev.counterfactual_sli[k];
+                      const delta = cf != null ? (Number(cf) - Number(ev.sli_value)) * 100 : null;
+                      return (
+                        <div key={k} className="rounded-lg border border-border/60 bg-background/80 p-2.5 text-xs space-y-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className={`size-2 rounded-full ${colors[idx % colors.length]}`} />
+                            <span className="truncate font-medium">{k.replaceAll("_", " ")}</span>
+                          </div>
+                          <div className="flex items-baseline justify-between font-mono tabular-nums">
+                            <span>{v.toLocaleString()} removed</span>
+                            {cf != null && <span className="text-muted-foreground">w/o: {percent(cf)}</span>}
+                          </div>
+                          {delta != null && (
+                            <p className="text-[11px] font-mono text-amber-600 dark:text-amber-400">
+                              Counterfactual delta: {delta >= 0 ? "+" : ""}{delta.toFixed(2)}pp
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              );
+            })()}
+          </div>
+        )}
         {Object.entries(ev.overlap_matrix ?? {}).map(([k,v])=><p className="text-xs text-muted-foreground" key={k}>Overlap {k}: {v}</p>)}
         <p className="text-sm">Canary errors: {percent(ev.canary_error_rate)} · shed rate: {percent(ev.shed_rate)}</p>
         {ev.assumptions?.map(a=><p key={a} className="text-xs text-muted-foreground">{a}</p>)}
       </> : <p role="status" className="text-sm text-muted-foreground">No observed SLI — replay telemetry to evaluate.</p>}
       <details className="rounded-md border border-border p-3"><summary className="cursor-pointer text-sm font-medium">Edit configuration</summary><div className="pt-3"><SloEditor key={slo.config_version ?? slo.id} slo={slo} /></div></details>
     </CardContent>
-  </Card>;
+  </Card></RevealOnScroll>;
 }
 export function OperationsOverview() {
   const { token } = useAuth();
@@ -86,7 +136,7 @@ export function OperationsOverview() {
   const incidents = useQuery({queryKey:["incidents",token],queryFn:()=>apiClient.getIncidents(),enabled:!!token});
   const active = incidents.data?.filter(i=>i.status!=="RESOLVED");
   return <div className="space-y-4">
-    <div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-semibold">Operations Overview</h1><p className="text-sm text-muted-foreground">Observed availability, error budget and incident impact</p></div><Link className="text-sm text-primary underline" to="/topology">Open dependency map</Link></div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-bold tracking-tight gradient-text">Operations Overview</h1><p className="text-sm text-muted-foreground">Observed availability, error budget and incident impact</p></div><Link className="text-sm font-medium text-primary underline-offset-4 hover:underline" to="/topology">Open dependency map</Link></div>
     {!token ? <p>Switch to a demo role to connect.</p> : <StateBoundary loading={slo.isLoading || incidents.isLoading} empty={false} error={errorInfo(slo.error || incidents.error)}>
       <Card><CardContent className="flex flex-wrap items-center gap-4 p-4"><strong>{active?.length ?? "Unknown"} active incidents</strong><span>{active?.filter(i=>i.severity==="SEV-1").length ?? "Unknown"} SEV-1</span><Link className="text-primary underline text-sm" to="/incidents">Inspect incidents</Link></CardContent></Card>
       {slo.data?.length ? slo.data.map(s=><SloPanel key={s.id} slo={s}/>) : <p>No SLO configurations.</p>}
@@ -98,11 +148,18 @@ export function ServiceMap() {
   const services = useQuery({queryKey:["services",token],queryFn:apiClient.getServices,enabled:!!token});
   const incidents = useQuery({queryKey:["incidents",token],queryFn:()=>apiClient.getIncidents(),enabled:!!token});
   const [selected,setSelected] = useState("");
-  const affected = new Set(incidents.data?.filter(i=>i.status!=="RESOLVED").flatMap(i=>i.blast_radius?.affected_services ?? []));
-  return <div className="space-y-4"><h1 className="text-2xl font-semibold">Service Dependency Map</h1><p className="text-sm text-muted-foreground">Directed caller → callee edges. Highlighting uses recorded incident blast radius, not guessed causality.</p>
+  const rootCauseService = incidents.data?.find(i=>i.status!=="RESOLVED" && i.attributed_cause)?.attributed_cause?.object_name ?? null;
+  return <div className="space-y-4"><h1 className="text-2xl font-bold tracking-tight gradient-text">Service Dependency Map</h1><p className="text-sm text-muted-foreground">Directed caller → callee edges. Highlighting uses recorded incident blast radius, not guessed causality.</p>
     {!token?<p>Switch to a demo role to connect.</p>:<StateBoundary loading={services.isLoading || incidents.isLoading} empty={!services.data?.length} error={errorInfo(services.error || incidents.error)}>
       <Select aria-label="Filter service" value={selected} onChange={e=>setSelected(e.target.value)}><option value="">All services</option>{services.data?.map(s=><option key={s.id}>{s.id}</option>)}</Select>
-      <div className="grid gap-3 lg:grid-cols-2">{services.data?.filter(s=>!selected||s.id===selected||s.dependencies.includes(selected)).map(s=><Card key={s.id} className={affected.has(s.id)?"border-destructive":""}><CardHeader><CardTitle>{s.name}</CardTitle><p className="text-xs text-muted-foreground">{s.id} · {s.owning_team}</p></CardHeader><CardContent><Badge variant="outline">{s.on_edge_path?"Edge path":"Off path"}</Badge>{affected.has(s.id)&&<Badge variant="destructive">Recorded impact</Badge>}<p className="mt-3 text-sm">{s.dependencies.length ? s.dependencies.map(d=><span className="mr-2 inline-block" key={d}>→ {d}</span>):"No outgoing dependencies recorded"}</p></CardContent></Card>)}</div>
+      <RevealOnScroll>
+        <ServiceTopologyGraph
+          services={services.data ?? []}
+          incidents={incidents.data ?? []}
+          rootCauseService={rootCauseService}
+          filterServiceId={selected}
+        />
+      </RevealOnScroll>
     </StateBoundary>}
   </div>;
 }

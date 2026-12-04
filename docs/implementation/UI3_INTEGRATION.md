@@ -1,0 +1,5 @@
+# UI3 integration (PR #8)
+
+Preserve the teal dark/light theme, responsive navigation, command palette, dashboard, topology, AI evidence visualizations and verification cards. Merge against main rather than replacing it with an older UI snapshot. Preserve connected API as the default, server-sourced autonomy/kill state, exact approval/recovery controls, notification TEST and delivery metadata, scenario replay, audit export/print, and persisted extension evidence. The Extensions page reuses the read-only incident evidence panel; it does not activate optional models or workers. Platform health separates basic probes from actual independently observed Prometheus rules. Existing pnpm configuration is retained for pinned CI compatibility. No backend code or private credentials changed.
+
+Validation: original UI tests plus existing recovery, extension, theme and shell regression; connected-route smoke tests. No claim of visual pixel-perfect parity across every browser or live service verification.
