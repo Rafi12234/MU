@@ -221,7 +221,10 @@ class BoundedReasoning:
                 return review("Tool argument validation failed", steps=tuple(steps))
             # Never let the model expand the evidence scope or inject raw query syntax.
             if name == "get_trace":
-                if set(args) != {"trace_id"} or args["trace_id"] not in context.get("trace_ids", []):
+                if (
+                    set(args) != {"trace_id"}
+                    or args["trace_id"] not in context.get("trace_ids", [])
+                ):
                     return review("Trace outside incident scope", steps=tuple(steps))
             elif (
                 args.get("service") != service or "query" in args
