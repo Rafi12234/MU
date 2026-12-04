@@ -1,7 +1,17 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Activity, Bot, Network, ShieldAlert, Sparkles } from "lucide-react";
+import {
+  ArrowRight,
+  Activity,
+  BarChart3,
+  Bot,
+  Network,
+  ShieldAlert,
+  Sparkles,
+} from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { RevealOnScroll } from "@/components/RevealOnScroll";
+import { StatusGraphs } from "@/components/StatusGraphs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,12 +19,19 @@ import { apiClient, USE_MOCKS } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
 
 /**
- * Minimal application dashboard introducing CHA-BAGAN OPS AI with quick navigation
- * to core SRE workflows.
+ * Minimal application dashboard introducing CHA-BAGAN OPS AI with toggleable
+ * interactive status graphs and quick navigation to core SRE workflows.
  */
 export function DashboardPage() {
   const navigate = useNavigate();
   const { role, actorId, token } = useAuth();
+  const [showGraphs, setShowGraphs] = useState(true);
+
+  const slos = useQuery({
+    queryKey: ["slo", token],
+    queryFn: apiClient.getSlo,
+    enabled: !!token,
+  });
   const incidents = useQuery({
     queryKey: ["incidents", token],
     queryFn: () => apiClient.getIncidents(),
@@ -140,6 +157,37 @@ export function DashboardPage() {
           </Card>
         </div>
       </RevealOnScroll>
+
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-semibold tracking-tight">
+              Interactive Status Graphs
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              Toggle live visual telemetry, burn-rate tiers, and service health status.
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant={showGraphs ? "default" : "outline"}
+            size="sm"
+            aria-pressed={showGraphs}
+            onClick={() => setShowGraphs((prev) => !prev)}
+          >
+            <BarChart3 className="size-3.5" />
+            {showGraphs ? "Status Graphs: On" : "Show Status Graphs"}
+          </Button>
+        </div>
+
+        {showGraphs && (
+          <StatusGraphs
+            slos={slos.data ?? []}
+            incidents={incidents.data ?? []}
+            services={services.data ?? []}
+          />
+        )}
+      </div>
     </div>
   );
 }
