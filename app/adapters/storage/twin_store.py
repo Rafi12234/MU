@@ -11,7 +11,7 @@ from sqlalchemy import select, text
 from sqlalchemy.engine import Connection
 
 from app.adapters.storage.repositories import Repositories
-from extensions.twin.simulator import Candidate, Snapshot, compare
+from extensions.twin.simulator import Candidate, Metrics, Snapshot, compare
 
 SIMULATOR_VERSION = "queue-v1"
 CONNECTION_FIELDS = frozenset({
@@ -24,7 +24,7 @@ def canonical(value: object) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
 
 
-def _metrics(values: tuple[Any, ...]) -> list[dict[str, Any]]:
+def _metrics(values: tuple[Metrics, ...]) -> list[dict[str, Any]]:
     return [
         {**asdict(m), "error_rate": m.error_rate, "retry_amplification": m.retry_amplification}
         for m in values
@@ -59,7 +59,8 @@ def record_rollback_simulation(
             or revision["field"] not in CONNECTION_FIELDS or args.get("field") != revision["field"]
             or action["target"] != f'{revision["object_kind"]}/{revision["object_name"]}'
             or snapshot.target != action["target"] or snapshot.target_revision != revision["id"]
-            or candidate.knob != "connections" or args.get("current_value") != revision["current_value"]
+            or candidate.knob != "connections"
+            or args.get("current_value") != revision["current_value"]
             or args.get("previous_value") != revision["previous_value"]):
         raise ValueError("Unsupported or mismatched modeled rollback")
     try:
@@ -87,12 +88,13 @@ def record_rollback_simulation(
         "candidate_snapshot_digest": report.candidate_digest,
         "proposal_digest": report.proposal_digest, "proposal": asdict(candidate),
     }
+    baseline_json, candidate_json = canonical(baseline), canonical(proposed)
     params = {
         "id": report_id, "incident": incident_id, "plan": plan_id, "action": action_id,
         "snapshot": snapshot.snapshot_id, "revision": snapshot.target_revision,
         "input_digest": report.baseline_digest, "args_digest": expected_args_digest,
-        "version": SIMULATOR_VERSION, "baseline": canonical(baseline),
-        "candidate": canonical(proposed), "risk": report.verdict,
+        "version": SIMULATOR_VERSION, "baseline": baseline_json,
+        "candidate": candidate_json, "risk": report.verdict,
         "assumptions": canonical(report.assumptions), "seeds": canonical(report.seeds),
         "reason": report.reason, "created": started, "completed": datetime.now(UTC),
     }
@@ -113,8 +115,8 @@ def record_rollback_simulation(
         "id": report_id,
     }).mappings().one()
     if (saved["candidate_args_digest"] != expected_args_digest
-            or saved["baseline_metrics"] != json.loads(params["baseline"])
-            or saved["candidate_metrics"] != json.loads(params["candidate"])
+            or saved["baseline_metrics"] != json.loads(baseline_json)
+            or saved["candidate_metrics"] != json.loads(candidate_json)
             or saved["risk_result"] != report.verdict):
         raise ValueError("Stored twin report does not match computed result")
     return dict(saved)
