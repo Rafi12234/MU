@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from typing import Any
 
 from sqlalchemy import select, text
@@ -23,7 +24,7 @@ def partitioned_revisions(
         raise InvalidInputError("Progressive mode requires confirmed fixture scope",
                                 "Use isolated fixture data and human attribution")
     links = repo.table("incident_observations")
-    linked = conn.execute(select(links.c.observation_id).where(
+    linked: Sequence[str] = conn.execute(select(links.c.observation_id).where(
         links.c.incident_id == incident["id"], links.c.observation_kind == "revision",
         links.c.observation_id.in_(ids),
     )).scalars().all()
@@ -104,7 +105,7 @@ def validate_partition_plan(
 ) -> list[dict[str, Any]]:
     """Revalidate all stored scope bindings before approval and new dispatch."""
     plans = repo.table("remediation_plans")
-    latest = conn.execute(select(plans.c.id).where(
+    latest: str = conn.execute(select(plans.c.id).where(
         plans.c.incident_id == incident["id"],
     ).order_by(plans.c.created_at.desc(), plans.c.id.desc()).limit(1)).scalar_one()
     if latest != action["plan_id"]:

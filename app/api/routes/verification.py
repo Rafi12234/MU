@@ -132,7 +132,7 @@ def verify(id: str, payload: VerificationInput, principal: CurrentPrincipal,
         following = None
         if route is not None:
             preceding_verified(conn, repo, dict(action))
-            previous_end = conn.execute(text("""
+            previous_end: datetime | None = conn.execute(text("""
                 SELECT max(v.evaluation_window_end) FROM verifications v
                 JOIN remediation_actions a ON a.id=v.action_id
                 WHERE a.plan_id=:plan AND a.action_number<:number
@@ -260,7 +260,7 @@ def verify(id: str, payload: VerificationInput, principal: CurrentPrincipal,
                                 "verification_run_id": after_run["run_id"],
                             })
         if route is not None and verified and following is not None:
-            global_stop = conn.execute(text("""
+            global_stop: bool = conn.execute(text("""
                 SELECT kill_switch_active FROM global_agent_control
                 WHERE singleton_id=1 FOR UPDATE
             """)).scalar_one()
