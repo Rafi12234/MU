@@ -7,11 +7,11 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import Any
 
+from extensions.twin.simulator import Candidate, Metrics, Snapshot, compare
 from sqlalchemy import select, text
 from sqlalchemy.engine import Connection
 
 from app.adapters.storage.repositories import Repositories
-from extensions.twin.simulator import Candidate, Metrics, Snapshot, compare
 
 SIMULATOR_VERSION = "queue-v1"
 CONNECTION_FIELDS = frozenset({
