@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import yaml
-from yaml.nodes import MappingNode, ScalarNode, SequenceNode
+from yaml.nodes import MappingNode, Node, ScalarNode, SequenceNode
 
 SAFE_PATH = re.compile(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*")
 
@@ -34,7 +34,7 @@ def replace_scalar(
         raise ValueError("Unsupported YAML size or scalar")
     documents = list(yaml.compose_all(content, Loader=yaml.SafeLoader))
     kind, name = target.split("/", 1)
-    matches = []
+    matches: list[MappingNode] = []
     for doc in documents:
         if not isinstance(doc, MappingNode):
             continue
@@ -49,7 +49,7 @@ def replace_scalar(
             matches.append(doc)
     if len(matches) != 1:
         raise ValueError("Target resource missing or ambiguous")
-    node = matches[0]
+    node: Node = matches[0]
     for part in field.split("."):
         if isinstance(node, MappingNode):
             found = [v for k, v in node.value if isinstance(k, ScalarNode) and k.value == part]
