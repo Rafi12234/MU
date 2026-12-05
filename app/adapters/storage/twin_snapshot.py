@@ -14,7 +14,7 @@ from app.adapters.storage.twin_store import CONNECTION_FIELDS, canonical
 
 def from_observations(
     run: dict[str, Any], revision: dict[str, Any], target: str,
-    rows: list[dict[str, Any]],
+    rows: list[dict[str, Any]], *, shared_pool: bool = False,
 ) -> tuple[Snapshot, Candidate]:
     """Explicit assumptions prevent an uncalibrated forecast from returning PASS."""
     if run["adapter_mode"] != "fixture" or revision["field"] not in CONNECTION_FIELDS:
@@ -29,15 +29,21 @@ def from_observations(
     unique = {row["request_identity"] or row["raw_req_id"]: row for row in eligible}
     if len(unique) < 10:
         raise ValueError("Insufficient unique observed requests")
-    if len({row["route"] for row in unique.values()}) != 1:
+    routes = sorted({row["route"] for row in unique.values()})
+    if len(routes) != 1 and not shared_pool:
         raise ValueError("Snapshot must cover one unambiguous observed route")
+    if shared_pool and (
+        revision.get("object_kind") != "DestinationRule"
+        or target != f'DestinationRule/{revision.get("object_name")}'
+    ):
+        raise ValueError("Shared pool snapshot requires the exact DestinationRule target")
     success = [float(row["latency_ms"]) / 1000 for row in unique.values()
                if row["outcome"] == "success" and row["latency_ms"] > 0]
     if not success:
         raise ValueError("No observed successful latency")
     current, previous = int(revision["current_value"]), int(revision["previous_value"])
     identity = hashlib.sha256(canonical([
-        run["run_id"], run["source_digest"], revision["id"], target,
+        run["run_id"], run["source_digest"], revision["id"], target, shared_pool,
         [[key, row["id"], row["route"], row["latency_ms"], row["outcome"]]
          for key, row in sorted(unique.items())],
     ]).encode()).hexdigest()
@@ -51,7 +57,10 @@ def from_observations(
             "Pending limit, downstream concurrency and timeout are illustrative defaults",
             "Retry limit is zero; observed retry load is not calibrated",
             "Arrival rate averages a recorded fixture window; not live traffic",
-        ),
+        ) + ((
+            "Service-wide arrivals across observed routes approximate shared pool load; "
+            "per-route downstream routing and pool occupancy are not calibrated",
+        ) if shared_pool else ()),
     )
     snap.validate()
     candidate = Candidate(snap.digest(), snap.target_revision, target, "connections", previous)
@@ -77,4 +86,18 @@ def load_snapshot(
     if route is not None:
         stmt = stmt.where(table.c.route == route)
     rows = conn.execute(stmt.order_by(table.c.id).limit(100001)).mappings()
-    return from_observations(run, revision, action["target"], [dict(row) for row in rows])
+    # Only a confirmed, exact non-progressive DestinationRule rollback may use the
+    # service-wide arrival approximation. Route-specific plans keep strict isolation.
+    cause = incident.get("attributed_cause") or {}
+    shared_pool = (
+        route is None and action["args"].get("progressive_step") is None
+        and incident.get("decision_state") == "CONFIRMED"
+        and cause.get("change_event") == revision["id"]
+        and cause.get("field") == revision["field"]
+        and cause.get("object_kind") == "DestinationRule"
+        and cause.get("object_name") == revision.get("object_name")
+        and action["target"] == f'DestinationRule/{revision.get("object_name")}'
+    )
+    return from_observations(
+        run, revision, action["target"], [dict(row) for row in rows], shared_pool=shared_pool,
+    )

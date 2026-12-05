@@ -142,7 +142,12 @@ def simulate_plan(id: str, payload: SimulateInput, principal: CurrentPrincipal,
                 expected_args_digest=payload.args_digest, snapshot=snapshot, candidate=candidate,
                 enabled=True,
             )
-        except (ValueError, ImportError, TypeError) as exc:
+        except ImportError as exc:
+            raise InvalidInputError(
+                "Simulation dependency unavailable",
+                "Rebuild the API with B15_INSTALL_EXTENSIONS=true to install SimPy",
+            ) from exc
+        except (ValueError, TypeError) as exc:
             raise InvalidInputError(
                 "Simulation unavailable", "Unsupported or insufficient fixture snapshot",
             ) from exc
