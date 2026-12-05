@@ -14,6 +14,7 @@ from sqlalchemy import select, text, update
 
 from app.adapters.fixtures.adapters import FixtureLogQuery, FixtureMetricsQuery, FixtureTraceQuery
 from app.adapters.fixtures.ingest import SCENARIOS, load_pinned, persist
+from app.adapters.fixtures.loader import ScenarioBundle
 from app.adapters.reasoning.bounded import BoundedReasoning, RulesReasoning, review
 from app.adapters.reasoning.context import diff_value, observed_context, safe_item
 from app.adapters.reasoning.fault import exercise
@@ -170,6 +171,22 @@ def detect(repo: Repositories, bundle: Any, principal: Any) -> list[str]:
     return ids
 
 
+async def export_fixture_signals(bundle: ScenarioBundle) -> dict[str, Any]:
+    """Export pinned fixture signals without relabeling cumulative series as gauges."""
+    metrics = tuple(m for m in bundle.metrics if not m.labels.get("mu_sample_type"))
+    omitted = len(bundle.metrics) - len(metrics)
+    replayer = OTelReplayer(os.getenv("OTEL_HTTP_ENDPOINT") or "http://collector:4318")
+    result = await replayer.replay_batch(
+        bundle.run_id, sequence=1, metrics=metrics, logs=bundle.logs, traces=bundle.traces,
+    )
+    remote: dict[str, Any] = encoded(asdict(result))
+    remote["omitted_cumulative_series"] = omitted
+    if omitted:
+        remote["degraded"] = True
+        remote["limitation"] = "Advanced cumulative OTLP export not enabled; logs/traces attempted"
+    return remote
+
+
 @router.post("/replay")
 async def replay(payload: ReplayInput, principal: CurrentPrincipal, app: State) -> dict[str, Any]:
     principal.require("plan:write")
@@ -182,16 +199,8 @@ async def replay(payload: ReplayInput, principal: CurrentPrincipal, app: State) 
                        if not bundle.requests else None)
     # Remote replay is explicitly opt-in and never repeated after uncertain dispatch.
     remote: dict[str, Any] | None = None
-    if payload.telemetry == "live" and created and any(
-        m.labels.get("mu_sample_type") for m in bundle.metrics
-    ):
-        remote = {"degraded": True, "limitation": "Advanced cumulative OTLP export not enabled"}
-    elif payload.telemetry == "live" and created:
-        # Keep original timestamps and report gaps; no inferred success.
-        replayer = OTelReplayer(os.getenv("OTEL_HTTP_ENDPOINT") or "http://collector:4318")
-        result = await replayer.replay_batch(bundle.run_id, sequence=1, metrics=bundle.metrics)
-        remote = encoded(asdict(result))
-        remote["limitation"] = "Fixture metrics exported; raw logs/traces retained locally"
+    if payload.telemetry == "live" and created:
+        remote = await export_fixture_signals(bundle)
     return {"run_id": bundle.run_id, "created": created, "incident_ids": incidents,
             "telemetry_replay": remote, "mode": "fixture", "metric_evidence": metric_evidence,
             "unknown_ids": bundle.unknown_identifiers,
