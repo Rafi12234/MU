@@ -4,7 +4,8 @@ Base: merged Phase 41. This branch is not a release candidate yet.
 
 ## Changes
 - Pinned ordinary fixture live replay attempts logs and traces as well as supported metrics.
-  Advanced cumulative metrics are explicitly omitted, not converted to gauges.
+  Advanced counters use cumulative sums with reset boundaries; histogram buckets are grouped
+  at aligned observed timestamps and malformed groups report an evidence gap.
   Q/R remain isolated from live replay.
 - Replaced skipped RBAC placeholder with HTTP tests against every mandated mutation.
 - Added stateful PostgreSQL contract assertions for approval-required, verification-required,
@@ -26,6 +27,6 @@ Base: merged Phase 41. This branch is not a release candidate yet.
 ## Remaining work
 Full closure still requires independent causal corroboration, complete eligible edge
 burn-rate evaluation, scenario-specific storm detection, additional safety-gated
-actuators, independent live GitOps recovery verification, cumulative
-OTLP export, complete self-instrumentation acceptance, full A–R acceptance, and the remaining extended
+actuators, independent live GitOps recovery verification,
+complete self-instrumentation acceptance, full A–R acceptance, and the remaining extended
 feature acceptance recorded in PHASE41.md. No live external effect or release freeze is claimed.

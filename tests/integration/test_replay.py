@@ -82,8 +82,7 @@ def test_replay_and_control(monkeypatch: pytest.MonkeyPatch) -> None:
 async def test_export_fixture_signals(case: str) -> None:
     bundle, _ = load_pinned(case, "contract-export")
     # The actual pinned data remains untouched. The adapter boundary is mocked.
-    metrics = tuple(m for m in bundle.metrics if not m.labels.get("mu_sample_type"))
-    omitted = len(bundle.metrics) - len(metrics)
+    metrics = bundle.metrics
     with patch("app.api.routes.replay.OTelReplayer") as factory:
         dispatch = AsyncMock(return_value=ReplayResult(
             bundle.run_id, len(metrics), len(bundle.logs), len(bundle.traces),
@@ -96,8 +95,8 @@ async def test_export_fixture_signals(case: str) -> None:
         )
     assert remote["accepted_logs"] == len(bundle.logs)
     assert remote["accepted_traces"] == len(bundle.traces)
-    assert remote["omitted_cumulative_series"] == omitted
-    assert remote["degraded"] == bool(omitted)
+    assert remote["omitted_cumulative_series"] == 0
+    assert not remote["degraded"]
 
 
 async def test_export_fixture_preserves_degraded_collector_response() -> None:

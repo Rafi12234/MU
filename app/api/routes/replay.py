@@ -193,8 +193,7 @@ def detect(repo: Repositories, bundle: Any, principal: Any) -> list[str]:
 
 async def export_fixture_signals(bundle: ScenarioBundle) -> dict[str, Any]:
     """Export pinned fixture signals without relabeling cumulative series as gauges."""
-    metrics = tuple(m for m in bundle.metrics if not m.labels.get("mu_sample_type"))
-    omitted = len(bundle.metrics) - len(metrics)
+    metrics = bundle.metrics
     spool_path = os.getenv("OTEL_REPLAY_SPOOL_PATH")
     replayer = OTelReplayer(
         os.getenv("OTEL_HTTP_ENDPOINT") or "http://collector:4318",
@@ -204,10 +203,7 @@ async def export_fixture_signals(bundle: ScenarioBundle) -> dict[str, Any]:
         bundle.run_id, sequence=1, metrics=metrics, logs=bundle.logs, traces=bundle.traces,
     )
     remote: dict[str, Any] = encoded(asdict(result))
-    remote["omitted_cumulative_series"] = omitted
-    if omitted:
-        remote["degraded"] = True
-        remote["limitation"] = "Advanced cumulative OTLP export not enabled; logs/traces attempted"
+    remote["omitted_cumulative_series"] = 0
     return remote
 
 

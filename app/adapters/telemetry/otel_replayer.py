@@ -23,6 +23,7 @@ from app.adapters.telemetry.otlp_payloads import (
     build_otlp_log_payload,
     build_otlp_metric_payload,
     build_otlp_trace_payload,
+    histogram_payload,
     is_valid_traceparent,
     normalize_attributes,
 )
@@ -178,13 +179,34 @@ class OTelReplayer:
         spooled = 0
 
         items: list[tuple[str, str, dict[str, Any]]] = []
+        histograms: dict[tuple[str, str, tuple[tuple[str, str], ...]], list[MetricSeries]] = {}
         for idx, m in enumerate(metrics_list):
+            if m.metric_name.endswith("_bucket") and "le" in m.labels:
+                group = (m.metric_name, m.service, tuple(sorted(
+                    (k, v) for k, v in m.labels.items() if k != "le"
+                )))
+                histograms.setdefault(group, []).append(m)
+                continue
             rec_id = f"{sequence}:m:{m.metric_name}:{m.service}:{idx}"
             key = self.compute_dedup_key(source_id, "metrics", rec_id)
             if key in self._seen_keys:
                 skipped += 1
                 continue
-            items.append(("metrics", key, build_otlp_metric_payload(m)))
+            try:
+                items.append(("metrics", key, build_otlp_metric_payload(m, source_id)))
+            except ValueError:
+                gaps.append(EvidenceGap("INVALID_COUNTER", "otel-collector",
+                                        "Invalid cumulative sample omitted", recoverable=False))
+        for group, buckets in sorted(histograms.items()):
+            key = self.compute_dedup_key(source_id, "metrics", f"{sequence}:hist:{group}")
+            if key in self._seen_keys:
+                skipped += 1
+                continue
+            try:
+                items.append(("metrics", key, histogram_payload(buckets)))
+            except ValueError:
+                gaps.append(EvidenceGap("INCOMPLETE_HISTOGRAM", "otel-collector",
+                                        "Incoherent histogram omitted", recoverable=False))
 
         for idx, log in enumerate(logs_list):
             rec_id = f"{sequence}:l:{log.service}:{log.timestamp.isoformat()}:{idx}"
@@ -192,7 +214,7 @@ class OTelReplayer:
             if key in self._seen_keys:
                 skipped += 1
                 continue
-            items.append(("logs", key, build_otlp_log_payload(log)))
+            items.append(("logs", key, build_otlp_log_payload(log, source_id)))
 
         for span in traces_list:
             rec_id = f"{span.trace_id}:{span.span_id}"
@@ -200,7 +222,7 @@ class OTelReplayer:
             if key in self._seen_keys:
                 skipped += 1
                 continue
-            items.append(("traces", key, build_otlp_trace_payload(span)))
+            items.append(("traces", key, build_otlp_trace_payload(span, source_id)))
 
         collector_failed = False
         for sig, key, payload in items:
