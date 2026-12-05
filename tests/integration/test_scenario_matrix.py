@@ -6,6 +6,7 @@ import pytest
 from app.adapters.fixtures.ingest import SCENARIOS
 from app.adapters.storage.postgres import Database
 from app.api.main import create_app
+from app.core.stages.advanced_evidence import advisory_signals
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
@@ -39,7 +40,9 @@ def test_ordinary_replay_and_review(case: str, monkeypatch: pytest.MonkeyPatch) 
             assert result["evaluation_gap"]
             assert result["metric_evidence"]["time_basis"] == "fixture_72h_counter_deltas"
             assert "signals" in result["metric_evidence"]
-            assert not ids
+            services = {s["id"] for s in client.get("/services", headers=headers).json()}
+            expected = advisory_signals(result["metric_evidence"], services)
+            assert len(ids) == len(expected)
         repeated = client.post("/replay", headers=headers, json=command)
         assert repeated.status_code == 200
         assert not repeated.json()["created"]
@@ -63,6 +66,9 @@ def test_ordinary_replay_and_review(case: str, monkeypatch: pytest.MonkeyPatch) 
             assert detail.json()["incident"]["run_id"] == run
             assert detail.json()["incident"]["status"] == "ATTRIBUTING"
             assert detail.json()["attribution"] is None
+            if not result["observation_counts"]["requests"]:
+                assert detail.json()["incident"]["error_budget_remaining"] is None
+                assert detail.json()["incident"]["autonomy_level"] == "L1"
         if ids:
             inc = ids[0]
             analyzed = client.post(f"/incidents/{inc}/analyze", headers=headers,

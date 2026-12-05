@@ -36,7 +36,7 @@ SAFE_ID = re.compile(r"^[A-Za-z0-9_.:/-]{1,100}$")
 SAFE_VALUE = re.compile(r"^(?:-?\d{1,9}(?:\.\d{1,6})?|true|false|enabled|disabled)$", re.I)
 TOKEN = re.compile(r"\b\d{5,}:[A-Za-z0-9_-]{20,}\b")
 MAX_CHARS = 1500
-SELF_ALERTS = frozenset({"MuApiBurn", "MuWorkerStall", "MuSelfHealConflict"})
+SELF_ALERTS = frozenset({"MuApiBurn", "MuWorkerStall", "MuSelfHealConflict", "MuObserverMissing"})
 
 
 def identifier(value: Any) -> str:
@@ -128,8 +128,11 @@ def build_message(
                          f"{numeric_value(claim['current_value'])}")
         else:
             lines.append("Cause not confirmed; review AI/evidence in dashboard.")
-        lines.append("Error budget remaining (recorded): "
-                     f"{number(incident['error_budget_remaining']):.6f}")
+        if isinstance(blast, dict) and blast.get("budget_basis") == "unknown":
+            lines.append("Eligible edge budget: unknown (metric-only evidence).")
+        else:
+            lines.append("Error budget remaining (recorded): "
+                         f"{number(incident['error_budget_remaining']):.6f}")
         if action is not None:
             args = action["args"]
             lines.append(f"Proposed action: {identifier(action['action'])} "

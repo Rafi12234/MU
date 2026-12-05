@@ -136,3 +136,23 @@ def diagnostics(metrics: Sequence[MetricSeries], now: datetime) -> dict[str, Any
             "limitations": ["Reporter evidence is not causal proof.",
                             "Aggregate availability is not an eligible edge SLI.",
                             "Gaps and resets omitted, not treated as zero."]}
+
+
+def advisory_signals(report: dict[str, Any], services: set[str]) -> dict[str, list[str]]:
+    """Detect observed symptoms without assigning an eligible edge SLI or a cause."""
+    result: dict[str, list[str]] = {}
+    for signal in report["signals"]:
+        service = signal["source"]
+        if service not in services or signal["destination"] not in services:
+            continue
+        if signal["source_overflow_503"] > 0:
+            result.setdefault(service, []).append("Observed source proxy overflow")
+        if signal["matched_genuine_503"] > 0:
+            result.setdefault(service, []).append("Matched source and destination 503 responses")
+    for observation in report["latency_observed"]:
+        service = observation["service"]
+        if (service in services and observation["covered_minutes"] == 5
+                and observation["total"] >= 100 and observation["slow_fraction"] is not None
+                and observation["slow_fraction"] > 0.01):
+            result.setdefault(service, []).append("Observed route latency tail above bound")
+    return {service: sorted(set(reasons)) for service, reasons in result.items()}

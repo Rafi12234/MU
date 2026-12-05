@@ -13,3 +13,8 @@ groups:
         expr: mu_self_heal_conflicts > 0
         annotations:
           summary: "Unresolved self-heal ownership conflict"
+      - alert: MuObserverMissing
+        expr: absent(up{job="mu-observer"}) or (up{job="mu-observer"} == 0)
+        for: 30s
+        annotations:
+          summary: "Independent observer scrape absent or unreachable"
