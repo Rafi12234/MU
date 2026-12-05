@@ -19,6 +19,10 @@ Base: merged Phase 41. This branch is not a release candidate yet.
 - Allowlisted self spans and completion logs for API stages, provider calls, read tools
   and the worker are queued independently without request bodies, prompts or raw IDs.
 
+- Source-overflow pool ranking binds exact change identity and independent counter,
+  log and trace evidence to the incident before confirming a uniquely ranked candidate.
+  Superseded, ambiguous and unsupported revisions remain unconfirmed.
+
 ## Remaining work
 Full closure still requires independent causal corroboration, complete eligible edge
 burn-rate evaluation, scenario-specific storm detection, additional safety-gated

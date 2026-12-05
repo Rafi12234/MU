@@ -50,7 +50,11 @@ def test_replay_and_control(monkeypatch: pytest.MonkeyPatch) -> None:
         analyzed = client.post(f"/incidents/{inc}/analyze", headers=headers,
                                json={"actor": "platform-demo"})
         assert analyzed.status_code == 200, analyzed.text
-        assert analyzed.json()["status"] == "NEEDS_REVIEW"
+        assert analyzed.json()["status"] == "ATTRIBUTED"
+        claim = analyzed.json()["proposal"]["attribution"]
+        assert claim["object_name"] == "ledger-service"
+        assert claim["field"] == "trafficPolicy.connectionPool.tcp.maxConnections"
+        assert len(claim["evidence_ids"]) >= 4
         report = client.get(f"/incidents/{inc}/audit-report", headers=headers)
         assert report.status_code == 200, report.text
         assert report.json()["sections"]["incident"]["id"] == inc

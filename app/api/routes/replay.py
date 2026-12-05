@@ -18,6 +18,7 @@ from app.adapters.fixtures.ingest import SCENARIOS, load_pinned, persist
 from app.adapters.fixtures.loader import ScenarioBundle
 from app.adapters.reasoning.bounded import BoundedReasoning, RulesReasoning, review
 from app.adapters.reasoning.context import diff_value, observed_context, safe_item
+from app.adapters.reasoning.corroboration import rank_pool_candidates, unique_best
 from app.adapters.reasoning.fault import exercise
 from app.adapters.reasoning.gemini import GeminiTransport
 from app.adapters.reasoning.learning import FeedbackReasoning, LearningStore
@@ -256,6 +257,7 @@ async def analyze(id: str, payload: AnalyzeInput, principal: CurrentPrincipal,
         revisions = repo.list_on(conn, "config_revisions", {"run_id": row["run_id"]})
         observed = observed_context(conn, repo, row, links)
     svc, start, end = row["service_id"], run["window_start"], run["window_end"]
+    bundle: ScenarioBundle | None = None
     if payload.telemetry == "live":
         batches = await asyncio.gather(
             PrometheusMetricsAdapter(os.getenv("PROMETHEUS_URL") or "http://metrics:9090")
@@ -275,6 +277,14 @@ async def analyze(id: str, payload: AnalyzeInput, principal: CurrentPrincipal,
     known = [item["id"] for item in observed["observations"]]
     linked_revisions = {link["observation_id"] for link in links
                         if link["observation_kind"] == "revision"}
+    ranked = rank_pool_candidates(bundle, svc, revisions) if bundle is not None else []
+    proof = unique_best(ranked)
+    if proof is not None and proof.revision_id not in linked_revisions:
+        proof = None
+    ranked_scores = {p.revision_id: p.score for p in ranked}
+    ordered = sorted(
+        revisions, key=lambda rev: (-ranked_scores.get(rev["id"], 0), rev["id"]),
+    )
     candidates = [{
         "candidate_id": rev["id"], "object_kind": rev["object_kind"],
         "object_name": rev["object_name"], "field": rev["field"],
@@ -283,8 +293,10 @@ async def analyze(id: str, payload: AnalyzeInput, principal: CurrentPrincipal,
         "observed_diff": [diff_value(rev["previous_value"]), diff_value(rev["current_value"])],
         "effective_time": str(rev["effective_at"] or rev["committed_at"]),
         "source_type": rev["source_type"],
-        "corroborated": False, "evidence_ids": [],
-    } for rev in revisions[:6] if rev["id"] in linked_revisions]
+        "corroborated": proof is not None and rev["id"] == proof.revision_id,
+        "evidence_ids": list(proof.evidence_ids)
+        if proof is not None and rev["id"] == proof.revision_id else [],
+    } for rev in ordered[:6] if rev["id"] in linked_revisions]
     candidates = [c for c in candidates if safe_item({
         k: v for k, v in c.items() if k not in {"actor", "previous_value", "current_value"}
     })]
@@ -292,6 +304,18 @@ async def analyze(id: str, payload: AnalyzeInput, principal: CurrentPrincipal,
         correlated = TelemetryCorrelator().correlate(
             svc, metrics_batch=batches[0], logs_batch=batches[1], traces_batch=batches[2],
         )
+    if proof is not None and any(c["corroborated"] for c in candidates):
+        known.extend(proof.evidence_ids)
+        observed["observations"].extend(
+            {"id": ident, "kind": {"MET": "metric", "LOG": "log", "SPAN": "span"}[
+                ident.rsplit(":", 2)[1]
+            ], "category": "source_overflow_corroboration"}
+            for ident in proof.evidence_ids if ident not in {
+                item["id"] for item in observed["observations"]
+            }
+        )
+    else:
+        proof = None
     trace_aliases = {f"trace-{i}": tid for i, tid in enumerate(correlated.trace_ids[:20], 1)}
     unsafe = any(scan_untrusted_text("log", log.message).suspected_injection
                  for log in batches[1].logs)
@@ -315,7 +339,7 @@ async def analyze(id: str, payload: AnalyzeInput, principal: CurrentPrincipal,
                                    "window_end": end.isoformat(),
                                    "trace_ids": list(trace_aliases)}},
     }
-    # Without mechanism-specific causal corroboration, the model must abstain.
+    # Without unique mechanism-specific causal corroboration, the model must abstain.
     transport = None
     base: ReasoningPort = RulesReasoning()
     try:
@@ -361,12 +385,46 @@ async def analyze(id: str, payload: AnalyzeInput, principal: CurrentPrincipal,
                 "duration_ms": round(step.duration_ms), "token_count": step.tokens_used,
                 "model_version": step.model_version, "agent_run_id": agent_run,
             })
-        after = transition(conn, repo, current, "NEEDS_REVIEW", decision_state="UNCONFIRMED")
-        event_on(conn, id, HistoryEventType.CAUSE_DECLINED, principal,
-                 "Causal corroboration pending; human review", current,
-                 {**after, "notification_provider": provider})
+        attribution = proposal.attribution
+        status = "NEEDS_REVIEW"
+        if (
+            proof is not None and attribution is not None and not proposal.needs_review
+            and attribution.change_event == proof.revision_id and attribution.evidence_ids
+            and set(attribution.evidence_ids) <= set(proof.evidence_ids)
+        ):
+            # Verify and link the exact persisted observations before changing state.
+            existing = {(link["observation_kind"], link["observation_id"]) for link in links}
+            for ident in proof.evidence_ids:
+                kind = {"MET": "metric", "LOG": "log", "SPAN": "span"}[ident.rsplit(":", 2)[1]]
+                table_name = {"metric": "metric_series", "log": "log_lines",
+                              "span": "trace_spans"}[kind]
+                item = repo.get_on(conn, table_name, id=ident, run_id=current["run_id"])
+                if item["id"] != ident:
+                    raise InvalidStateTransitionError("Evidence changed", "Reanalyze incident")
+                if (kind, ident) not in existing:
+                    repo.insert_on(conn, "incident_observations", {
+                        "incident_id": id, "observation_kind": kind, "observation_id": ident,
+                    })
+            claim = encoded(asdict(attribution))
+            claim.update({"actor": principal.actor_id, "evidence_ids": list(proof.evidence_ids)})
+            repo.insert_on(conn, "attributions", {
+                "id": new_id("ATTR"), "incident_id": id, "actor": principal.actor_id,
+                "is_confirmed": True,
+                **{k: v for k, v in claim.items() if k not in {"actor", "needs_review"}},
+            })
+            status = "ATTRIBUTED"
+            after = transition(conn, repo, current, status, decision_state="CONFIRMED",
+                               attributed_cause=claim)
+            event_on(conn, id, HistoryEventType.CAUSE_ATTRIBUTED, principal,
+                     "Exact fixture source-overflow mechanism corroborated; no action executed",
+                     current, {**after, "notification_provider": provider})
+        else:
+            after = transition(conn, repo, current, status, decision_state="UNCONFIRMED")
+            event_on(conn, id, HistoryEventType.CAUSE_DECLINED, principal,
+                     "Causal corroboration unavailable or declined; human review", current,
+                     {**after, "notification_provider": provider})
     return {"incident_id": id, "proposal": encoded(asdict(proposal)), "gaps": gaps,
-            "status": "NEEDS_REVIEW", "telemetry": payload.telemetry, "provider": provider,
+            "status": status, "telemetry": payload.telemetry, "provider": provider,
             "federated_model": "not_promoted"}
 
 

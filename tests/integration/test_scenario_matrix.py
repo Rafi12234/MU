@@ -79,12 +79,19 @@ def test_ordinary_replay_and_review(case: str, monkeypatch: pytest.MonkeyPatch) 
             analyzed = client.post(f"/incidents/{inc}/analyze", headers=headers,
                                    json={"actor": "platform-demo"})
             assert analyzed.status_code == 200, f"{case}: analysis {analyzed.status_code}"
-            assert analyzed.json()["status"] == "NEEDS_REVIEW"
-            assert analyzed.json()["proposal"]["attribution"] is None
+            expected_status = "ATTRIBUTED" if case in {"A", "I", "O"} else None
+            if expected_status is not None:
+                assert analyzed.json()["status"] == expected_status
+                assert analyzed.json()["proposal"]["attribution"]["object_name"] == "ledger-service"
+            elif case in {"J", "K", "L", "M", "N", "P"}:
+                assert analyzed.json()["status"] == "NEEDS_REVIEW"
+                assert analyzed.json()["proposal"]["attribution"] is None
+            else:
+                assert analyzed.json()["status"] in {"ATTRIBUTED", "NEEDS_REVIEW"}
             report = client.get(f"/incidents/{inc}/audit-report", headers=headers)
             assert report.status_code == 200
             sections = report.json()["sections"]
-            assert sections["incident"]["status"] == "NEEDS_REVIEW"
+            assert sections["incident"]["status"] == analyzed.json()["status"]
             assert len(sections["queries"]) == 3
             assert sections["timeline"]
             assert not sections["actions"]

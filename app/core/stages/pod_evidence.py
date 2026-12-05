@@ -39,8 +39,8 @@ def observed_pods(
         ):
             restarts.setdefault(pod, set()).update(int(value) for value in values)
     result: dict[str, list[PodStatus]] = {}
-    for pod, values in sorted(ready.items()):
-        if values != {False}:
+    for pod, readiness in sorted(ready.items()):
+        if readiness != {False}:
             continue
         service = next(iter(owners[pod]))
         counts = restarts.get(pod, set())
