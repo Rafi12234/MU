@@ -224,6 +224,7 @@ def load_scenario_bundle(
         "reading": data.get("reading"),
         "corrections": data.get("corrections"),
         "notes": data.get("notes"),
+        "pods": context.get("pods", {}) if isinstance(context, dict) else {},
     }
 
     return ScenarioBundle(

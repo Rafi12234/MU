@@ -34,6 +34,8 @@ def test_ordinary_replay_and_review(case: str, monkeypatch: pytest.MonkeyPatch) 
         result = response.json()
         assert result["created"] and result["run_id"] == run and result["mode"] == "fixture"
         ids = result["incident_ids"]
+        if case == "E":
+            assert ids, "Observed failed pod must produce an incident despite healthy edge SLI"
         assert sum(result["observation_counts"].values()) > 0
         if not result["observation_counts"]["requests"]:
             assert result["observation_counts"]["metric_samples"] > 0
@@ -66,6 +68,9 @@ def test_ordinary_replay_and_review(case: str, monkeypatch: pytest.MonkeyPatch) 
             assert detail.json()["incident"]["run_id"] == run
             assert detail.json()["incident"]["status"] == "ATTRIBUTING"
             assert detail.json()["attribution"] is None
+            if case == "E":
+                assert detail.json()["incident"]["severity"] == "SEV-2"
+                assert detail.json()["incident"]["service_id"] == "payments-api"
             if not result["observation_counts"]["requests"]:
                 assert detail.json()["incident"]["error_budget_remaining"] is None
                 assert detail.json()["incident"]["autonomy_level"] == "L1"

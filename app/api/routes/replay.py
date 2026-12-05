@@ -39,6 +39,7 @@ from app.core.ports.reasoning import ReasoningPort
 from app.core.stages.advanced_evidence import advisory_signals, diagnostics
 from app.core.stages.correlate_blast import compute_blast_radius
 from app.core.stages.observe import evaluate_from_requests
+from app.core.stages.pod_evidence import observed_pods
 
 router = APIRouter()
 
@@ -101,11 +102,18 @@ def detect(repo: Repositories, bundle: Any, principal: Any) -> list[str]:
         control = repo.get_on(conn, "global_agent_control", singleton_id=1)
         metric_signals = (advisory_signals(diagnostics(bundle.metrics, bundle.window_end),
                                            set(topology)) if not bundle.requests else {})
+        inventory = bundle.metadata.get("pods", {})
+        pod_inventory = {
+            key: value for key, value in inventory.items()
+            if isinstance(key, str) and isinstance(value, list)
+            and all(isinstance(name, str) for name in value)
+        } if isinstance(inventory, dict) else {}
+        pods = observed_pods(bundle.metrics, pod_inventory, bundle.window_end)
         configs = {row["service"]: row for row in repo.list_on(conn, "slo_configs")}
-        for svc in sorted(configs.keys() | metric_signals.keys()):
+        for svc in sorted(configs.keys() | metric_signals.keys() | pods.keys()):
             row = configs.get(svc)
             scoped = [o for o in bundle.requests if o.service == svc]
-            if svc not in topology or (not scoped and svc not in metric_signals):
+            if svc not in topology or (not scoped and svc not in metric_signals and svc not in pods):
                 continue
             slo = None
             if scoped and row is not None:
@@ -124,20 +132,25 @@ def detect(repo: Repositories, bundle: Any, principal: Any) -> list[str]:
                     rolling_window_requests=max(1, len({o.request_id for o in scoped})),
                 )
                 slo = output.slo_result
-                if slo is None or slo.sli_value >= config.objective:
+                if (slo is None or slo.sli_value >= config.objective) and svc not in pods:
                     continue
-            blast = compute_blast_radius(svc, topology, slo, scoped)
+            blast = compute_blast_radius(svc, topology, slo, scoped, pod_statuses=pods.get(svc, ()))
             blast_data = encoded(asdict(blast))
+            if svc in pods:
+                blast_data["pod_statuses"] = encoded([asdict(pod) for pod in pods[svc]])
             if slo is None:
                 blast_data.update({"budget_basis": "unknown", "impact_measured": False,
-                                   "metric_signals": metric_signals[svc]})
+                                   "metric_signals": metric_signals.get(svc, [])})
             inc_id = new_id("INC")
             record = repo.insert_on(conn, "incidents", {
                 "id": inc_id, "run_id": bundle.run_id, "service_id": svc,
-                "summary": ("Observed fixture SLI below objective; attribution unconfirmed"
-                            if slo is not None else "; ".join(metric_signals[svc])),
-                "severity": blast.severity.value if slo is not None else "UNATTRIBUTED",
-                "severity_reason": (blast.severity_reason if slo is not None else
+                "summary": ("Observed pod readiness degradation; attribution unconfirmed"
+                            if svc in pods else
+                            "Observed fixture SLI below objective; attribution unconfirmed"
+                            if slo is not None else "; ".join(metric_signals.get(svc, []))),
+                "severity": (blast.severity.value if slo is not None or svc in pods
+                             else "UNATTRIBUTED"),
+                "severity_reason": (blast.severity_reason if slo is not None or svc in pods else
                                     "Metric symptom; edge impact and cause unproven"),
                 "autonomy_level": control["default_autonomy_level"] if slo is not None else "L1",
                 "blast_radius": blast_data,
@@ -145,6 +158,7 @@ def detect(repo: Repositories, bundle: Any, principal: Any) -> list[str]:
                 "error_budget_remaining": slo.error_budget_remaining if slo is not None else 0,
             })
             event_on(conn, inc_id, HistoryEventType.INCIDENT_DETECTED, principal,
+                     "Observed pod readiness degradation" if svc in pods else
                      "Fixture SLI breach (observed run budget only)" if slo is not None
                      else "Observed metric symptom; edge budget unknown", {}, record)
             after = transition(conn, repo, record, "ATTRIBUTING")
