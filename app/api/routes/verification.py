@@ -71,7 +71,7 @@ def observed(
 
 def observed_load(
     conn: Connection, repo: Repositories, run: dict[str, Any], service: str, route: str | None,
-) -> tuple[int, Decimal> | None:
+) -> tuple[int, Decimal] | None:
     table = repo.table("request_observations")
     stmt = select(table).where(
         table.c.run_id == run["run_id"], table.c.service == service,
@@ -187,7 +187,6 @@ def verify(id: str, payload: VerificationInput, principal: CurrentPrincipal,
         verified = verified and load is not None and load[1] <= Decimal(1)
         if route is not None:
             verified = verified and after == Decimal(1)
-        if route is not None:
             verified = verified and no_load_regression(
                 conn, repo, initial, after_run, row["service_id"], route,
                 config["latency_target_ms"],

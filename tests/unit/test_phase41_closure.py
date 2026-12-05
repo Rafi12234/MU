@@ -2,7 +2,6 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
-
 from app.core.domain.models import MetricSample, MetricSeries
 from app.core.stages.advanced_evidence import advisory_signals, diagnostics
 from app.core.stages.failure_mechanisms import classify_failure

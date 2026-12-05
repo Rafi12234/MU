@@ -114,7 +114,8 @@ def detect(repo: Repositories, bundle: Any, principal: Any) -> list[str]:
                     tuple(ExclusionRule(rid, label, field, "eq", True,
                                         bool(row["exclusions"].get(key, True)))
                           for key, rid, label, field in RULES),
-                    row["latency_target_ms"], row["low_traffic_min_requests"], row["config_version"],
+                    row["latency_target_ms"], row["low_traffic_min_requests"],
+                    row["config_version"],
                 )
                 output = evaluate_from_requests(
                     scoped, config, now=bundle.window_end,

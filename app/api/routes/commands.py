@@ -35,7 +35,11 @@ from app.core.domain.enums import (
 )
 from app.core.domain.errors import DomainError, InvalidInputError, InvalidStateTransitionError
 from app.core.domain.models import (
-    ApprovalRecord, Attribution, ConfigRevision, Incident, RemediationAction,
+    ApprovalRecord,
+    Attribution,
+    ConfigRevision,
+    Incident,
+    RemediationAction,
 )
 from app.core.policies.safety_chain import SafetyChain
 from app.core.policies.safety_types import ControllerState, SafetyContext, compute_args_digest
