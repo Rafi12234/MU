@@ -30,6 +30,7 @@ services:
       TEMPO_URL: http://traces:3200
       OTEL_HTTP_ENDPOINT: http://collector:4318
       OTEL_REPLAY_SPOOL_PATH: /srv/replay/spool.sqlite3
+      OTEL_SELF_ENABLED: ${OTEL_SELF_ENABLED:-true}
       REASONING_ADAPTER: ${REASONING_ADAPTER:-gemini}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_API_KEYS: ${GEMINI_API_KEYS:-}
@@ -66,6 +67,7 @@ services:
       TEMPO_URL: http://traces:3200
       OTEL_HTTP_ENDPOINT: http://collector:4318
       OTEL_REPLAY_SPOOL_PATH: /srv/replay/spool.sqlite3
+      OTEL_SELF_ENABLED: ${OTEL_SELF_ENABLED:-true}
       REASONING_ADAPTER: ${REASONING_ADAPTER:-gemini}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_API_KEYS: ${GEMINI_API_KEYS:-}
@@ -145,11 +147,14 @@ services:
       GITOPS_ARGO_APPLICATION: ${GITOPS_ARGO_APPLICATION:-}
       GITOPS_DEMO_NAMESPACE: ${GITOPS_DEMO_NAMESPACE:-}
       SIMULATED_CLUSTER_PATH: ${SIMULATED_CLUSTER_PATH:-}
+      OTEL_REPLAY_SPOOL_PATH: /srv/replay/spool.sqlite3
+      OTEL_SELF_ENABLED: ${OTEL_SELF_ENABLED:-true}
       GITOPS_TOKEN_FILE: /srv/gitops-secrets/github_token
       GITOPS_ARGO_TOKEN_FILE: /srv/gitops-secrets/argo_token
       TELEGRAM_ENABLED: ${TELEGRAM_ENABLED:-false}
     volumes:
       - workerstate:/srv/state
+      - replaystate:/srv/replay
       - ../../secrets/gitops:/srv/gitops-secrets:ro
   telemetry-replay-worker:
     build:

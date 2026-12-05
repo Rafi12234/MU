@@ -10,9 +10,18 @@ Base: merged Phase 41. This branch is not a release candidate yet.
 - Added stateful PostgreSQL contract assertions for approval-required, verification-required,
   invalid-state conflicts and action replay after RESOLVED.
 
+- Pinned Scenario E pod readiness and restart observations drive a SEV-2 incident
+  even without an availability objective breach. Unknown/ambiguous identities and
+  stale observations do not create pod claims.
+- Shared local SQLite replay volume records intent before dispatch, fences leases and
+  persists acknowledgements. Independent worker drains pending records after restart.
+  OTLP at-least-once delivery after an uncertain response is explicitly not exactly-once.
+- Allowlisted self spans and completion logs for API stages, provider calls, read tools
+  and the worker are queued independently without request bodies, prompts or raw IDs.
+
 ## Remaining work
 Full closure still requires independent causal corroboration, complete eligible edge
-burn-rate evaluation, scenario-specific pod and storm detection, additional safety-gated
-actuators, independent live GitOps recovery verification, durable replay spool, cumulative
-OTLP export, self instrumentation, full A–R acceptance, and the remaining extended
+burn-rate evaluation, scenario-specific storm detection, additional safety-gated
+actuators, independent live GitOps recovery verification, cumulative
+OTLP export, complete self-instrumentation acceptance, full A–R acceptance, and the remaining extended
 feature acceptance recorded in PHASE41.md. No live external effect or release freeze is claimed.

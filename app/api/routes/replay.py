@@ -27,6 +27,7 @@ from app.adapters.telemetry.correlator import TelemetryCorrelator
 from app.adapters.telemetry.loki_adapter import LokiLogAdapter
 from app.adapters.telemetry.otel_replayer import OTelReplayer
 from app.adapters.telemetry.prometheus_adapter import PrometheusMetricsAdapter
+from app.adapters.telemetry.self_trace import stage
 from app.adapters.telemetry.tempo_adapter import TempoTraceAdapter
 from app.api.auth import CurrentPrincipal
 from app.api.routes.commands import Command, locked, new_id, require_actor, transition
@@ -70,7 +71,8 @@ async def adversarial(
     require_actor(principal, payload.actor)
     if os.getenv("ADVERSARIAL_TEST_ENABLED") != "true":
         raise InvalidInputError("Adversarial regression disabled", "Enable isolated demo mode")
-    report = await exercise(case)
+    with stage("stage.adversarial"):
+        report = await exercise(case)
     repo = await asyncio.to_thread(app.repositories)
     with repo.db.transaction() as conn:
         conn.execute(text("SELECT pg_advisory_xact_lock(hashtext('ADVERSARIAL-REGRESSION'))"))
@@ -214,8 +216,10 @@ async def replay(payload: ReplayInput, principal: CurrentPrincipal, app: State) 
     require_actor(principal, payload.actor)
     bundle, raw = await asyncio.to_thread(load_pinned, payload.scenario, payload.run_id)
     repo = await asyncio.to_thread(app.repositories)
-    created = await asyncio.to_thread(persist, repo, payload.scenario, bundle, raw)
-    incidents = await asyncio.to_thread(detect, repo, bundle, principal)
+    with stage("stage.ingest"):
+        created = await asyncio.to_thread(persist, repo, payload.scenario, bundle, raw)
+    with stage("stage.observe"):
+        incidents = await asyncio.to_thread(detect, repo, bundle, principal)
     metric_evidence = (await asyncio.to_thread(diagnostics, bundle.metrics, bundle.window_end)
                        if not bundle.requests else None)
     # Remote replay is explicitly opt-in and never repeated after uncertain dispatch.
@@ -284,9 +288,10 @@ async def analyze(id: str, payload: AnalyzeInput, principal: CurrentPrincipal,
     candidates = [c for c in candidates if safe_item({
         k: v for k, v in c.items() if k not in {"actor", "previous_value", "current_value"}
     })]
-    correlated = TelemetryCorrelator().correlate(
-        svc, metrics_batch=batches[0], logs_batch=batches[1], traces_batch=batches[2],
-    )
+    with stage("stage.correlate"):
+        correlated = TelemetryCorrelator().correlate(
+            svc, metrics_batch=batches[0], logs_batch=batches[1], traces_batch=batches[2],
+        )
     trace_aliases = {f"trace-{i}": tid for i, tid in enumerate(correlated.trace_ids[:20], 1)}
     unsafe = any(scan_untrusted_text("log", log.message).suspected_injection
                  for log in batches[1].logs)
@@ -320,10 +325,11 @@ async def analyze(id: str, payload: AnalyzeInput, principal: CurrentPrincipal,
                 base = BoundedReasoning(transport, tools)
             except ValueError:
                 pass
-        proposal = (review("Untrusted instructions detected; human review required") if unsafe
-                    else await FeedbackReasoning(base, LearningStore(repo)).step(
-                        context, tuple(tools), {},
-                    ))
+        with stage("stage.reason"):
+            proposal = (review("Untrusted instructions detected; human review required") if unsafe
+                        else await FeedbackReasoning(base, LearningStore(repo)).step(
+                            context, tuple(tools), {},
+                        ))
     finally:
         if transport is not None:
             await transport.close()

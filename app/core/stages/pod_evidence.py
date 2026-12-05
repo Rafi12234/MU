@@ -33,9 +33,11 @@ def observed_pods(
             and all(value in (0, 1) for value in values)
         ):
             ready.setdefault(pod, set()).update(bool(value) for value in values)
-        elif metric.metric_name == "kube_pod_container_status_restarts_total":
-            if all(value >= 0 and float(value).is_integer() for value in values):
-                restarts.setdefault(pod, set()).update(int(value) for value in values)
+        elif (
+            metric.metric_name == "kube_pod_container_status_restarts_total"
+            and all(value >= 0 and float(value).is_integer() for value in values)
+        ):
+            restarts.setdefault(pod, set()).update(int(value) for value in values)
     result: dict[str, list[PodStatus]] = {}
     for pod, values in sorted(ready.items()):
         if values != {False}:
