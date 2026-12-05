@@ -4,7 +4,7 @@ from __future__ import annotations
 import asyncio
 import os
 import uuid
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Literal
@@ -122,6 +122,10 @@ def detect(repo: Repositories, bundle: Any, principal: Any) -> list[str]:
             ):
                 continue
             slo = None
+            canary_only = False
+            budget_basis = "unknown"
+            burn_assumptions: list[str] = []
+            slow_routes: tuple[str, ...] = ()
             if scoped and row is not None:
                 config = SLOConfig(
                     row["id"], svc, Decimal(row["objective"]), row["window_days"],
@@ -132,16 +136,46 @@ def detect(repo: Repositories, bundle: Any, principal: Any) -> list[str]:
                     row["latency_target_ms"], row["low_traffic_min_requests"],
                     row["config_version"],
                 )
+                rps = bundle.metadata.get("requests_per_second")
+                declared = type(rps) is int and 0 < rps <= 1_000_000
+                prior_rps = int(rps) if declared else 0
+                rolling = (prior_rps * 86400 * config.window_days if declared else
+                           max(1, len({o.request_id for o in scoped})))
+                budget_basis = "declared_fixture_rps" if declared else "observed_run_only"
                 output = evaluate_from_requests(
                     scoped, config, now=bundle.window_end,
                     on_edge_path=topology[svc].on_edge_path,
-                    rolling_window_requests=max(1, len({o.request_id for o in scoped})),
+                    assume_clean_prior_rps=prior_rps,
+                    rolling_window_requests=rolling,
                 )
                 slo = output.slo_result
-                if (slo is None or slo.sli_value >= config.objective) and svc not in pods:
+                if slo is not None and output.burn_ladder is not None:
+                    ladder = output.burn_ladder
+                    burn_assumptions = list(ladder.assumption_labels)
+                    tiers = tuple(replace(t, firing=t.firing and not slo.low_traffic_triggered
+                                          and (ladder.coverage_by_tier[t.tier] >= Decimal("0.95")
+                                               or (t.tier == 1 and bool(burn_assumptions))))
+                                  for t in slo.tier_evaluations)
+                    slo = replace(slo, tier_evaluations=tiers)
+                healthy = slo is not None and slo.sli_value >= config.objective
+                canary_only = healthy and any(
+                    o.is_canary and o.outcome == "error" for o in scoped
+                )
+                if healthy:
+                    slow_routes = tuple(sorted(
+                        route for route, latency in output.latency_p99_by_route.items()
+                        if latency > config.latency_target_ms
+                        and sum(o.route == route for o in scoped) >= config.low_traffic_min_requests
+                    ))
+                if ((slo is None or healthy) and svc not in pods
+                        and not canary_only and not slow_routes):
                     continue
-            blast = compute_blast_radius(svc, topology, slo, scoped, pod_statuses=pods.get(svc, ()))
+            blast = compute_blast_radius(
+                svc, topology, slo, scoped, pod_statuses=pods.get(svc, ()),
+                slow_routes=slow_routes, is_canary_only=canary_only,
+            )
             blast_data = encoded(asdict(blast))
+            blast_data.update({"budget_basis": budget_basis, "burn_assumptions": burn_assumptions})
             if svc in pods:
                 blast_data["pod_statuses"] = encoded([asdict(pod) for pod in pods[svc]])
             if slo is None:
@@ -152,6 +186,8 @@ def detect(repo: Repositories, bundle: Any, principal: Any) -> list[str]:
                 "id": inc_id, "run_id": bundle.run_id, "service_id": svc,
                 "summary": ("Observed pod readiness degradation; attribution unconfirmed"
                             if svc in pods else
+                            "Observed canary degradation; attribution unconfirmed" if canary_only
+                            else "Observed route latency degradation" if slow_routes else
                             "Observed fixture SLI below objective; attribution unconfirmed"
                             if slo is not None else "; ".join(metric_signals.get(svc, []))),
                 "severity": (blast.severity.value if slo is not None or svc in pods
@@ -165,7 +201,9 @@ def detect(repo: Repositories, bundle: Any, principal: Any) -> list[str]:
             })
             event_on(conn, inc_id, HistoryEventType.INCIDENT_DETECTED, principal,
                      "Observed pod readiness degradation" if svc in pods else
-                     "Fixture SLI breach (observed run budget only)" if slo is not None
+                     "Observed canary degradation" if canary_only else
+                     "Observed route latency degradation" if slow_routes else
+                     "Fixture SLI breach; budget basis recorded" if slo is not None
                      else "Observed metric symptom; edge budget unknown", {}, record)
             after = transition(conn, repo, record, "ATTRIBUTING")
             event_on(conn, inc_id, HistoryEventType.STAGE_TRANSITIONED, principal,

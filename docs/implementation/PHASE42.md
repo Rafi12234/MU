@@ -24,6 +24,10 @@ Base: merged Phase 41. This branch is not a release candidate yet.
   log and trace evidence to the incident before confirming a uniquely ranked candidate.
   Superseded, ambiguous and unsupported revisions remain unconfirmed.
 
+- Compact fixture detection now uses declared RPS for the 30-day budget and labeled
+  prior-hour assumption, suppresses undercovered paging, and detects isolated canary
+  and route-latency symptoms independently of availability breaches.
+
 ## Remaining work
 Full closure still requires independent causal corroboration, complete eligible edge
 burn-rate evaluation, scenario-specific storm detection, additional safety-gated

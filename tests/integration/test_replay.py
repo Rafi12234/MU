@@ -39,6 +39,9 @@ def test_replay_and_control(monkeypatch: pytest.MonkeyPatch) -> None:
         assert not again.json()["created"]
         assert again.json()["incident_ids"] == result["incident_ids"]
         inc = result["incident_ids"][0]
+        detail = client.get(f"/incidents/{inc}", headers=headers).json()["incident"]
+        assert abs(float(detail["error_budget_consumed"]) - 0.0164) < 0.0001
+        assert detail["blast_radius"]["budget_basis"] == "declared_fixture_rps"
         inbox = client.get("/notifications", headers=headers)
         assert inbox.status_code == 200, inbox.text
         detected = [n for n in inbox.json() if n["entity_id"] == inc

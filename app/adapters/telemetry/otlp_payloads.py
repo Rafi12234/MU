@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import itertools
 import math
 import re
 from collections.abc import Sequence
@@ -133,14 +134,14 @@ def histogram_payload(series: Sequence[MetricSeries]) -> dict[str, Any]:
         values = [m[stamp] for m in maps]
         if any(v < 0 or not float(v).is_integer() for v in values):
             continue
-        if any(a > b for a, b in zip(values, values[1:], strict=False)):
+        if any(a > b for a, b in itertools.pairwise(values)):
             continue
         if start is None or (last is not None and any(
             a > b for a, b in zip(last, values, strict=True)
         )):
             start = stamp
         last = values
-        counts = [values[0], *(b - a for a, b in zip(values, values[1:], strict=False))]
+        counts = [values[0], *(b - a for a, b in itertools.pairwise(values))]
         points.append({
             "attributes": _kv_attributes(labels), "timeUnixNano": _to_unix_nanos(stamp),
             "startTimeUnixNano": _to_unix_nanos(start), "count": str(int(values[-1])),
