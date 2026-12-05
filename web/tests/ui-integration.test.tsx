@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "@/app/App";
 import { ThemeProvider } from "@/app/theme-provider";
 import { apiClient } from "@/lib/api-client";
-import { MOCK_INCIDENTS } from "@/lib/mock-data";
+import { MOCK_INCIDENTS, mockIncidentDetail } from "@/lib/mock-data";
 
 vi.mock("@/lib/api-client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api-client")>();
@@ -74,4 +74,37 @@ test("connected health preserves independently reported alerts and queue state",
   expect(await screen.findByText("MuWorkerStall")).toBeInTheDocument();
   expect(screen.getByText("firing")).toBeInTheDocument();
   expect(screen.getByText("Queue depth")).toBeInTheDocument();
+});
+
+test("connected recovery links converge on the numbered incident workflow",async()=>{
+  const detail=mockIncidentDetail("INC-001")!;
+  detail.incident={...detail.incident,status:"ATTRIBUTING",decision_state:"UNCONFIRMED",autonomy_level:"L1"};
+  detail.attribution=null;
+  detail.actions=[];
+  detail.plans=[];
+  detail.approvals=[];
+  detail.verifications=[];
+  vi.spyOn(apiClient,"getIncident").mockResolvedValue(detail);
+  vi.spyOn(apiClient,"getRevisions").mockResolvedValue({revisions:[],sources_searched:[]});
+  vi.spyOn(apiClient,"getEvidence").mockResolvedValue([]);
+  vi.spyOn(apiClient,"getServices").mockResolvedValue([]);
+  vi.spyOn(apiClient,"getRuns").mockResolvedValue([]);
+  vi.spyOn(apiClient,"getExtensionEvidence").mockResolvedValue({
+    twin_enabled:false,synthesis_enabled:false,checkpoints_enabled:false,advisory_only:true,truncated:false,withheld_reports:0,
+    twin_reports:[],checkpoint_steps:[],progressive_candidates:[],
+    offline_status:{configured:{},active_learning_model:false,automatic_anchor_worker:false,model_records:[],audit_batches:[],truncated:false},
+  });
+  const execute=vi.spyOn(apiClient,"executeAction");
+  open("/plans/INC-001");
+  expect(await screen.findByText("Incident recovery workspace")).toBeInTheDocument();
+  expect(screen.getByText("Find and confirm the root cause").closest("details")).toHaveAttribute("open");
+  expect(screen.getByText("Propose recovery solution").closest("details")).not.toHaveAttribute("open");
+  expect(screen.getByText("Test solution in Digital Twin")).toBeInTheDocument();
+  expect(screen.getByText("Review and approve the exact action")).toBeInTheDocument();
+  expect(screen.getByText("Execute the approved recovery")).toBeInTheDocument();
+  expect(screen.getByText("Verify actual recovery")).toBeInTheDocument();
+  expect(screen.getByText("Finish and close incident")).toBeInTheDocument();
+  expect(screen.getByText("Incident audit history").closest("details")).not.toHaveAttribute("open");
+  expect(screen.getByText("Propose scoped rollback")).toBeDisabled();
+  expect(execute).not.toHaveBeenCalled();
 });
