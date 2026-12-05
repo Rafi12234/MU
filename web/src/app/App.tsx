@@ -22,8 +22,9 @@ export function App() {
   return (
     <AppShell>
       <Routes>
-        <Route path="/" element={<OperationsOverview />} />
+        <Route path="/" element={<GuidedFlowPage />} />
         <Route path="/flow" element={<GuidedFlowPage />} />
+        <Route path="/overview" element={<OperationsOverview />} />
         <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/topology" element={<ServiceMap />} />
         <Route path="/incidents" element={<IncidentsPage />} />

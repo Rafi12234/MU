@@ -15,8 +15,8 @@ test("navigates to minimal dashboard, interacts with status graphs, and returns 
     </AppProviders>,
   );
 
-  const dashboardBtn = screen.getByRole("button", { name: /Go to Dashboard/i });
-  fireEvent.click(dashboardBtn);
+  const dashboardLink = screen.getAllByRole("link", { name: /Dashboard/i })[0];
+  fireEvent.click(dashboardLink);
 
   expect(
     await screen.findByText(/Autonomous SRE & incident resilience platform/i),

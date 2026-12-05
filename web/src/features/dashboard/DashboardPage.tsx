@@ -80,7 +80,7 @@ export function DashboardPage() {
             <Button
               size="lg"
               className="nav-shimmer-btn animate-pulse-glow"
-              onClick={() => navigate("/")}
+              onClick={() => navigate("/overview")}
             >
               <Activity className="size-4" />
               Open Operations Overview

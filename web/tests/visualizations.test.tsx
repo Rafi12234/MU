@@ -47,7 +47,7 @@ test("renders AI backtrack chain, structured observations, lifecycle stepper, an
 });
 
 test("renders SLO exclusions visual breakdown on overview", async () => {
-  window.history.replaceState({}, "", "/");
+  window.history.replaceState({}, "", "/overview");
   render(
     <AppProviders>
       <App />

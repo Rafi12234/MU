@@ -124,6 +124,22 @@ export function GuidedFlowPage() {
     onError: (e) => setActionError(e),
   });
 
+  const declineMut = useMutation({
+    mutationFn: () =>
+      apiClient.submitAttribution(activeIncidentId, {
+        actor: actorId,
+        action: "decline",
+        missing_evidence: ["Needs manual review of upstream pool and logs"],
+        question: "Does the evidence support a specific mesh config change?",
+      }),
+    onSuccess: () => {
+      setActionError(null);
+      setStatusMsg("Marked NEEDS_REVIEW for manual investigation.");
+      refreshAll();
+    },
+    onError: (e) => setActionError(e),
+  });
+
   const planMut = useMutation({
     mutationFn: async () => {
       const attr = detail.data?.attribution;
@@ -141,22 +157,22 @@ export function GuidedFlowPage() {
     onError: (e) => setActionError(e),
   });
 
-  const approveMut = useMutation({
-    mutationFn: async () => {
+  const decisionMut = useMutation({
+    mutationFn: async (decision: "approved" | "rejected" | "escalated") => {
       const act = detail.data?.actions?.[0];
       if (!act) throw new Error("No proposed action found");
       return apiClient.submitApproval(activeIncidentId, {
         plan_id: String(act.plan_id),
         action_id: String(act.id),
-        decision: "approved",
+        decision,
         actor: actorId,
         args_digest: String(act.args_digest),
         rationale: rationale.trim(),
       });
     },
-    onSuccess: () => {
+    onSuccess: (_res, decision) => {
       setActionError(null);
-      setStatusMsg("Exact action approved with digest binding.");
+      setStatusMsg(`Action ${decision}.`);
       refreshAll();
     },
     onError: (e) => setActionError(e),
@@ -432,6 +448,14 @@ export function GuidedFlowPage() {
                     >
                       Confirm Root-Cause Attribution
                     </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={declineMut.isPending || !permissions.includes("attribution:write") || !["DETECTED", "ATTRIBUTING", "NEEDS_REVIEW"].includes(inc.status)}
+                      onClick={() => declineMut.mutate()}
+                    >
+                      Decline (Needs Review)
+                    </Button>
                   </div>
 
                   {detail.data?.attribution ? (
@@ -503,10 +527,26 @@ export function GuidedFlowPage() {
                       <div className="flex flex-wrap gap-2">
                         <Button
                           size="sm"
-                          disabled={approveMut.isPending || !reviewed || !rationale.trim() || !permissions.includes("approve") || inc.status !== "AWAITING_APPROVAL"}
-                          onClick={() => approveMut.mutate()}
+                          disabled={decisionMut.isPending || !reviewed || !rationale.trim() || !permissions.includes("approve") || inc.status !== "AWAITING_APPROVAL"}
+                          onClick={() => decisionMut.mutate("approved")}
                         >
                           2. Approve Exact Action
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={decisionMut.isPending || !rationale.trim() || !permissions.includes("approve") || inc.status !== "AWAITING_APPROVAL"}
+                          onClick={() => decisionMut.mutate("rejected")}
+                        >
+                          Reject
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={decisionMut.isPending || !rationale.trim() || !permissions.includes("approve") || inc.status !== "AWAITING_APPROVAL"}
+                          onClick={() => decisionMut.mutate("escalated")}
+                        >
+                          Escalate
                         </Button>
                         <Button
                           size="sm"

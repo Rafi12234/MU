@@ -12,8 +12,6 @@ test("navigates to Guided Flow and steps through Observe -> Trace -> Attribute -
     </AppProviders>,
   );
 
-  fireEvent.click(screen.getByRole("button", { name: /Guided Flow/i }));
-
   expect(await screen.findByText("Engineer Guided Flow")).toBeInTheDocument();
   expect(screen.getByText("Step 1 of 5")).toBeInTheDocument();
 

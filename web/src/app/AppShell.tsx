@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTheme } from "./theme-provider";
-import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import { NavLink, useLocation } from "react-router-dom";
 import {
   Activity,
   Bell,
@@ -17,7 +17,6 @@ import {
   Menu,
   Network,
   Play,
-  Search,
   ShieldAlert,
   Sparkles,
   X,
@@ -40,9 +39,9 @@ export interface NavItem {
 }
 
 export const NAV_ITEMS: NavItem[] = [
-  { to: "/flow", label: "Guided Flow", icon: Play },
+  { to: "/", label: "Guided Flow", icon: Play },
+  { to: "/overview", label: "Overview", icon: Activity },
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { to: "/", label: "Overview", icon: Activity },
   { to: "/topology", label: "Service Map", icon: Network },
   { to: "/incidents", label: "Incidents", icon: ShieldAlert },
   { to: "/plans", label: "Plans & Approvals", icon: ClipboardCheck },
@@ -82,7 +81,6 @@ export function AppShell({
   const known = !USE_MOCKS && !control.isError && !!control.data;
   const active = known && control.data?.kill_switch_active === true;
   const { theme, setTheme } = useTheme();
-  const navigate = useNavigate();
   const location = useLocation();
   const [scrolled, setScrolled] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -294,36 +292,6 @@ export function AppShell({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              aria-label="Open command palette"
-              onClick={() => setPaletteOpen(true)}
-            >
-              <Search className="size-3.5" />
-              <span className="hidden sm:inline">Search</span>
-              <kbd className="hidden rounded border border-border bg-muted px-1 font-mono text-[10px] text-muted-foreground md:inline">
-                ⌘K
-              </kbd>
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => runViewTransition(() => navigate("/flow"))}
-            >
-              <Play className="size-3.5" />
-              Guided Flow
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => runViewTransition(() => navigate("/dashboard"))}
-            >
-              <LayoutDashboard />
-              Go to Dashboard
-            </Button>
             <Button
               type="button"
               variant="outline"
