@@ -103,8 +103,18 @@ export function GuidedFlowPage() {
   const confirmMut = useMutation({
     mutationFn: async () => {
       const d = detail.data;
-      const rev = revisions.data?.revisions[0];
       if (!d) throw new Error("No incident selected");
+      const allRevs = revisions.data?.revisions ?? [];
+      const rev =
+        allRevs.find((r) => d.incident.run_id && String(r.id).startsWith(d.incident.run_id)) ??
+        allRevs[0];
+      if (d.incident.status !== "ATTRIBUTING") {
+        await apiClient.patchIncident(d.incident.id, {
+          status: "ATTRIBUTING",
+          reason: "Operator confirming root cause in Guided Flow",
+          actor: actorId,
+        });
+      }
       const attr = d.attribution;
       return apiClient.submitAttribution(d.incident.id, {
         actor: actorId,
@@ -431,17 +441,6 @@ export function GuidedFlowPage() {
                 <p className="text-sm text-muted-foreground">Select or replay an incident in Step 1 first.</p>
               ) : (
                 <>
-                  {(!detail.data?.attribution || !["ATTRIBUTED", "PLANNING"].includes(inc.status)) && actions.length === 0 && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs">
-                      <span>
-                        Blocked: incident is <strong>{inc.status}</strong>. Confirm root-cause attribution in Step 3 first.
-                      </span>
-                      <Button type="button" size="sm" variant="outline" onClick={() => setStep(2)}>
-                        Go to Step 3: Attribute
-                      </Button>
-                    </div>
-                  )}
-
                   <div className="flex flex-wrap items-center gap-2">
                     {connected && (
                       <Button
@@ -613,17 +612,6 @@ export function GuidedFlowPage() {
                 <p className="text-sm text-muted-foreground">Select an incident first.</p>
               ) : (
                 <>
-                  {(!detail.data?.attribution || !["ATTRIBUTED", "PLANNING"].includes(inc.status)) && actions.length === 0 && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs">
-                      <span>
-                        Blocked: incident is <strong>{inc.status}</strong>. Confirm root-cause attribution in Step 3 first.
-                      </span>
-                      <Button type="button" size="sm" variant="outline" onClick={() => setStep(2)}>
-                        Go to Step 3: Attribute
-                      </Button>
-                    </div>
-                  )}
-
                   <div className="flex flex-wrap items-center gap-2">
                     <Select aria-label="Verification run" value={verifyRun} onChange={(e) => setVerifyRun(e.target.value)}>
                       <option value="">Select later verification run</option>
