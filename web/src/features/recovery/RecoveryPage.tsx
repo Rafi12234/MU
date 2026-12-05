@@ -20,6 +20,20 @@ const inputClass = "input-glow block w-full rounded-xl border border-input bg-ba
 function record(value: unknown): Row {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Row : {};
 }
+function SafetySummary({verdict}:{verdict:unknown}) {
+  const raw=record(verdict).preflight;
+  const checks=(Array.isArray(raw)?raw:[]).flatMap(item=>{
+    const entries=record(item).decisions;
+    return Array.isArray(entries)?entries.map(record):[];
+  });
+  if(!checks.length)return <p className="text-sm text-muted-foreground">No detailed preflight decisions recorded.</p>;
+  const passed=checks.filter(check=>check.passed===true).length;
+  return <div className="space-y-2 rounded-lg border border-border p-3">
+    <p className="font-medium text-sm">Safety preflight: {passed} of {checks.length} checks passed</p>
+    {checks.filter(check=>check.passed!==true).map((check,index)=><p key={index} className="text-sm text-amber-500">{str(check.guard_name).replaceAll("_"," ")} — {check.code==="APPROVAL_REQUIRED"?"Exact human approval is required.":str(check.message??check.detail??check.code)}</p>)}
+    <p className="text-xs text-muted-foreground">Preflight is not execution authorization. Safety is checked again at dispatch.</p>
+  </div>;
+}
 function newest(rows: Row[], key: string): Row | undefined {
   return [...rows].sort((a,b)=>String(b[key]??"").localeCompare(String(a[key]??"")) || String(b.id).localeCompare(String(a.id)))[0];
 }
@@ -154,7 +168,7 @@ export function RecoveryDetail({detail,verification,guided=false}:{detail:Incide
     {(!verification||guided) && <>
       <WorkflowStep number={3} title="Propose recovery solution" active={!guided||planning} done={actions.length>0&&!planning} summary={actions.length?"Recorded recovery action exists":attributed?"Choose the isolated execution adapter":"Waiting for confirmed root cause"}>
       <Card><CardHeader><CardTitle>Recovery ladder</CardTitle></CardHeader><CardContent className="space-y-3"><TechnicalDetails title="Recovery ladder and supported actions"><ol className="grid gap-2 sm:grid-cols-2">{ladder.map((step,i)=><li key={step} className="border border-border rounded p-2 text-sm"><strong>{i+1}. {step.replaceAll("_"," ")}</strong><p className="text-xs text-muted-foreground">{step==="roll_back"?"Supported scoped rollback":step==="escalate"?"Human escalation decision":"Not connected to an executor"}</p></li>)}</ol></TechnicalDetails><p className="text-sm">The server generates the exact rollback arguments from the confirmed revision; approval and safety checks are mandatory.</p><label>Execution adapter<Select className="block w-full" value={adapter} onChange={e=>setAdapter(e.target.value==="github_demo"?"github_demo":"fixture")}><option value="fixture">Isolated fixture simulator</option><option value="github_demo">Dedicated GitHub/Argo demo (requires configuration)</option></Select></label><Button disabled={busy||!allow("plan:write")||!detail.attribution||!["ATTRIBUTED","PLANNING"].includes(inc.status)} onClick={()=>mutation.mutate({kind:"plan"})}>Propose scoped rollback</Button></CardContent></Card>
-      {detail.plans.map(p=><Card key={String(p.id)}><CardHeader><CardTitle>Plan {str(p.id)}</CardTitle><p className="text-xs">{str(p.approval_state)} · {str(p.ladder_level)}</p></CardHeader><CardContent><p className="text-sm">Safety preflight recorded. Exact human approval may still be required.</p><TechnicalDetails title="Safety decisions and plan digest"><pre className="whitespace-pre-wrap break-all text-xs">{JSON.stringify(p.safety_verdict,null,2)}</pre><p className="text-xs break-all">Plan digest: {str(p.plan_digest)}</p></TechnicalDetails></CardContent></Card>)}
+      {detail.plans.map(p=><Card key={String(p.id)}><CardHeader><CardTitle>Plan {str(p.id)}</CardTitle><p className="text-xs">{str(p.approval_state)} · {str(p.ladder_level)}</p></CardHeader><CardContent><SafetySummary verdict={p.safety_verdict}/><TechnicalDetails title="Safety decisions and plan digest"><pre className="whitespace-pre-wrap break-all text-xs">{JSON.stringify(p.safety_verdict,null,2)}</pre><p className="text-xs break-all">Plan digest: {str(p.plan_digest)}</p></TechnicalDetails></CardContent></Card>)}
       {!actions.length && <p className="text-sm text-muted-foreground">No persisted recovery actions yet.</p>}
       </WorkflowStep>
       {guided&&<WorkflowStep number={4} title="Test solution in Digital Twin" active={awaitingApproval&&simulationPending} done={reportPresent} summary={reportPresent?"Simulation report recorded (forecast only)":skipTwin?"Simulation skipped by operator":extension.data?.twin_enabled===false?"Digital Twin disabled in configuration":"Simulate the exact proposed action before approval"}>

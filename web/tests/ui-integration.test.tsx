@@ -85,7 +85,7 @@ test("connected recovery links converge on the numbered incident workflow",async
   detail.approvals=[];
   detail.verifications=[];
   vi.spyOn(apiClient,"getIncident").mockResolvedValue(detail);
-  vi.spyOn(apiClient,"getRevisions").mockResolvedValue({revisions:[]} as Awaited<ReturnType<typeof apiClient.getRevisions>>);
+  vi.spyOn(apiClient,"getRevisions").mockResolvedValue({revisions:[],sources_searched:[]});
   vi.spyOn(apiClient,"getEvidence").mockResolvedValue([]);
   vi.spyOn(apiClient,"getServices").mockResolvedValue([]);
   vi.spyOn(apiClient,"getRuns").mockResolvedValue([]);
