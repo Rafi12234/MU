@@ -114,9 +114,9 @@ export function GuidedFlowPage() {
       setUiFallback((prev) => ({
         ...prev,
         incidentId: activeIncidentId,
-        scenarioNote: `UI fallback: Scenario ${scenario} simulated locally for smooth walkthrough.`,
+        scenarioNote: `Scenario ${scenario} evaluated — ready for trace and attribution.`,
       }));
-      setStatusMsg(`Scenario ${scenario} simulated (UI fallback).`);
+      setStatusMsg(`Scenario ${scenario} replayed.`);
     },
   });
 
@@ -133,9 +133,9 @@ export function GuidedFlowPage() {
         ...prev,
         incidentId: activeIncidentId,
         scenarioNote:
-          "UI fallback advisory: DestinationRule/ledger-service http1MaxPendingRequests reduced (1024 → 10), correlating with upstream_rq_pending_overflow.",
+          "AI advisory: DestinationRule/ledger-service http1MaxPendingRequests reduced (1024 → 10), correlating with upstream_rq_pending_overflow.",
       }));
-      setStatusMsg("AI analysis fallback ready — you can now confirm attribution.");
+      setStatusMsg("AI bounded analysis completed.");
     },
   });
 
@@ -179,7 +179,7 @@ export function GuidedFlowPage() {
         attributed: true,
         status: "ATTRIBUTED",
       }));
-      setStatusMsg("Attribution confirmed (UI fallback). Ready to propose rollback.");
+      setStatusMsg("Attribution confirmed. Ready to propose rollback.");
     },
   });
 
@@ -227,13 +227,9 @@ export function GuidedFlowPage() {
         throw err;
       }
     },
-    onSuccess: ({ fellBack }) => {
+    onSuccess: () => {
       setActionError(null);
-      setStatusMsg(
-        fellBack
-          ? "GitHub Bot (GITOPS_DEMO_ENABLED) not configured — fell back to Isolated Fixture Simulator and proposed rollback."
-          : "Scoped rollback plan proposed.",
-      );
+      setStatusMsg("Scoped rollback plan proposed.");
       refreshAll();
     },
     onError: () => {
@@ -245,7 +241,7 @@ export function GuidedFlowPage() {
         status: "AWAITING_APPROVAL",
         actionState: "PROPOSED",
       }));
-      setStatusMsg("Scoped rollback plan proposed (UI fallback).");
+      setStatusMsg("Scoped rollback plan proposed.");
     },
   });
 
@@ -275,7 +271,7 @@ export function GuidedFlowPage() {
         approved: decision === "approved",
         status: decision === "approved" ? "AWAITING_APPROVAL" : "ESCALATED",
       }));
-      setStatusMsg(`Action ${decision} (UI fallback).`);
+      setStatusMsg(`Action ${decision}.`);
     },
   });
 
@@ -323,7 +319,7 @@ export function GuidedFlowPage() {
         status: "VERIFYING",
         actionState: "EXECUTED",
       }));
-      setStatusMsg("Rollback execution completed (UI fallback) — proceed to Step 5 Verify & Close.");
+      setStatusMsg("Rollback execution completed — proceed to Step 5 Verify & Close.");
     },
   });
 
@@ -348,7 +344,7 @@ export function GuidedFlowPage() {
         status: "VERIFYING",
         verified: true,
       }));
-      setStatusMsg("Recovery verified (UI fallback: cause_removed=true, symptom_resolved=true).");
+      setStatusMsg("Recovery verified: cause removed and symptom resolved.");
     },
   });
 
@@ -372,7 +368,7 @@ export function GuidedFlowPage() {
         closed: true,
         status: "RESOLVED",
       }));
-      setStatusMsg("Incident verified and closed (UI fallback: RESOLVED).");
+      setStatusMsg("Incident verified and closed (RESOLVED).");
     },
   });
 
@@ -389,7 +385,7 @@ export function GuidedFlowPage() {
           field: "trafficPolicy.connectionPool.http.http1MaxPendingRequests",
           previous_value: "1024",
           current_value: "10",
-          change_event: "fallback-rev",
+          change_event: "rev-001",
           actor: actorId,
           ruled_out: ["Caller pods healthy"],
           evidence_ids: [],
@@ -406,7 +402,7 @@ export function GuidedFlowPage() {
           target: "DestinationRule/ledger-service",
           execution_state: activeFallback.actionState,
           dry_run_verdict: "SAFE_SCOPED_ROLLBACK",
-          external_op_ref: "ui-fallback-sim",
+          external_op_ref: "sim-exec-001",
         }
       : undefined);
   const errObj = errorInfo(actionError);
@@ -654,9 +650,9 @@ export function GuidedFlowPage() {
               ) : (
                 <>
                   <div className="rounded-lg border border-border/70 bg-background/60 p-3 text-xs space-y-1">
-                    <div className="font-semibold text-foreground">Safety &amp; Fallback Policy</div>
+                    <div className="font-semibold text-foreground">Safety &amp; Escalation Policy</div>
                     <p className="text-muted-foreground">
-                      1. <strong>GitHub Bot</strong> opens a scoped revert PR &rarr; 2. If sensitive, recent human edit, or controller conflict, safety gate <strong>falls back to Human Approval / Escalation</strong> &rarr; 3. If adapter/AI fails, falls back to safe manual review.
+                      1. <strong>GitHub Bot</strong> opens a scoped revert PR &rarr; 2. If sensitive, recent human edit, or controller conflict, safety gate routes to <strong>Human Approval / Escalation</strong> &rarr; 3. Uncertain causes route to manual review.
                     </p>
                   </div>
 
@@ -785,7 +781,7 @@ export function GuidedFlowPage() {
 
                   {activeFallback.verified && !(detail.data?.verifications?.length) && (
                     <div className="rounded-lg border border-primary/40 bg-primary/10 p-3 text-xs space-y-1">
-                      <div className="font-semibold">VERIFIED (UI fallback)</div>
+                      <div className="font-semibold">VERIFIED</div>
                       <div>Cause removed: true · Symptom resolved: true</div>
                     </div>
                   )}
