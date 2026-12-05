@@ -120,6 +120,11 @@ def verify(id: str, payload: VerificationInput, principal: CurrentPrincipal,
             .limit(1)).mappings().one_or_none()
         if action is None:
             raise VerificationRequiredError("No executed action", "Observe recovery after action")
+        if "gitops" in action["args"]:
+            raise VerificationRequiredError(
+                "GitOps recovery needs independent live telemetry verification",
+                "Fixture evidence cannot verify a connected controller effect",
+            )
         initial = repo.get_on(conn, "fixture_runs", run_id=row["run_id"])
         after_run = repo.get_on(conn, "fixture_runs", run_id=payload.verification_run_id)
         if (

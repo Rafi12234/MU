@@ -1,0 +1,12 @@
+# Phase 40 — GitOps and pinned scenario evidence
+
+## Scope
+Default-off connected GitHub/Argo demo adapter, exact approved repository/path/object/base commit, scoped YAML rollback, deterministic branch, PR, required workflow IDs and protected branch, exact-head merge, read-only sync and scalar verification. The worker persists state across ticks and never treats a merge as symptom recovery. A failed exact-head CI cancels an unmerged PR; uncertain effects and unsafe compensation escalate. No production mutations, token values, or live hosted calls in CI.
+
+Use a **separate explicitly authorized demo repository**, protected main with strict required checks and administrator enforcement, and a dedicated Argo application in a mu-demo-* namespace. Configure the GITOPS_DEMO_* / GITOPS_ARGO_* settings and required workflow IDs shown in .env.example. Mount the two least-privilege token files under secrets/gitops/ (ignored by Git). Set GITOPS_DEMO_ENABLED=true only after checking those prerequisites. Use a matching full-SHA Git revision in the incident evidence and select github_demo in recovery. The approval digest binds the external scope. Existing fixture-only execution remains the default. A connected GitOps effect cannot be closed with fixture verification.
+
+## Test evidence
+Dedicated CI exercises GitHub/Argo REST contracts with HTTP doubles and isolated PostgreSQL fixture regression; pinned advanced I–P counter diagnostics and pinned Q/R guardrails are exercised without passing adversarial source text to an external model. A–H and ordinary scenario matrix tests remain required. The advanced report measures counter deltas, gaps, source overflow, matched destination failures and latency bounds; it never treats aggregate proxy counters as a proven eligible edge SLI.
+
+## Open acceptance
+This is a partial closure of the two previously identified gaps, not full R1–R17 or G5 acceptance. An authorized separate remote target, real CI/Argo observation, trustworthy symptom verification and post-merge compensation with independently justified safe state remain open. Q/R guardrails now exercise actual pinned inputs, not complete incident trajectories. Metric-only incident detection, full causal attribution, each scenario's end-to-end assertions and special O topology/storm behavior are still open. In particular the pinned J overflow counter is zero despite the described delayed overflow narrative. Do not manufacture evidence. Full acceptance and human freeze remain pending.

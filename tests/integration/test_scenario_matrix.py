@@ -37,6 +37,8 @@ def test_ordinary_replay_and_review(case: str, monkeypatch: pytest.MonkeyPatch) 
         if not result["observation_counts"]["requests"]:
             assert result["observation_counts"]["metric_samples"] > 0
             assert result["evaluation_gap"]
+            assert result["metric_evidence"]["time_basis"] == "fixture_72h_counter_deltas"
+            assert "signals" in result["metric_evidence"]
             assert not ids
         repeated = client.post("/replay", headers=headers, json=command)
         assert repeated.status_code == 200
