@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Route, Routes, useLocation } from "react-router-dom";
 import { DashboardPage } from "@/features/dashboard/DashboardPage";
+import { GuidedFlowPage } from "@/features/flow/GuidedFlowPage";
 import { OperationsOverview, ServiceMap } from "@/features/overview/OperationsOverview";
 import { IncidentsPage } from "@/features/incidents/IncidentsPage";
 import { RecoveryPage } from "@/features/recovery/RecoveryPage";
@@ -22,6 +23,7 @@ export function App() {
     <AppShell>
       <Routes>
         <Route path="/" element={<OperationsOverview />} />
+        <Route path="/flow" element={<GuidedFlowPage />} />
         <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/topology" element={<ServiceMap />} />
         <Route path="/incidents" element={<IncidentsPage />} />

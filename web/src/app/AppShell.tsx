@@ -16,6 +16,7 @@ import {
   LayoutDashboard,
   Menu,
   Network,
+  Play,
   Search,
   ShieldAlert,
   Sparkles,
@@ -39,14 +40,15 @@ export interface NavItem {
 }
 
 export const NAV_ITEMS: NavItem[] = [
-  { to: "/", label: "Overview", icon: Activity },
+  { to: "/flow", label: "Guided Flow", icon: Play },
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { to: "/", label: "Overview", icon: Activity },
   { to: "/topology", label: "Service Map", icon: Network },
   { to: "/incidents", label: "Incidents", icon: ShieldAlert },
   { to: "/plans", label: "Plans & Approvals", icon: ClipboardCheck },
-  { to: "/agent", label: "Agent Control", icon: Bot },
   { to: "/verification", label: "Verification", icon: CheckCircle2 },
   { to: "/scenario-lab", label: "Scenario Lab", icon: FlaskConical },
+  { to: "/agent", label: "Agent Control", icon: Bot },
   { to: "/health", label: "Platform Health", icon: HeartPulse },
   { to: "/learning-audit", label: "Learning & Audit", icon: FileSearch },
   { to: "/notifications", label: "Notifications", icon: Bell },
@@ -304,6 +306,14 @@ export function AppShell({
               <kbd className="hidden rounded border border-border bg-muted px-1 font-mono text-[10px] text-muted-foreground md:inline">
                 ⌘K
               </kbd>
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => runViewTransition(() => navigate("/flow"))}
+            >
+              <Play className="size-3.5" />
+              Guided Flow
             </Button>
             <Button
               type="button"
