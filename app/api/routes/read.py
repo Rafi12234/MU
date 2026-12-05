@@ -343,7 +343,7 @@ def patch_incident(
 def history(entity_id: str, principal: CurrentPrincipal, app: State) -> list[dict[str, Any]]:
     principal.require("read")
     rows = AuditStore(app.database()).history(entity_id)
-    if not rows:
+    if not rows and entity_id != "GLOBAL-CONTROL":
         raise NotFoundError("No history found", "Check exact entity identifier")
     return rows
 

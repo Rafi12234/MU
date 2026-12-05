@@ -189,7 +189,19 @@ export function AgentControlPage() {
           </Card>
         </div>
       </StateBoundary>
-      {!USE_MOCKS&&<StateBoundary loading={history.isLoading} empty={!history.data?.length} error={errorInfo(history.error)}><AuditTimeline title="Control audit history" events={history.data??[]}/></StateBoundary>}
+      {!USE_MOCKS && (
+        <StateBoundary
+          loading={history.isLoading}
+          empty={!history.data?.length}
+          error={
+            errorInfo(history.error)?.message.startsWith("NOT_FOUND:")
+              ? null
+              : errorInfo(history.error)
+          }
+        >
+          <AuditTimeline title="Control audit history" events={history.data ?? []} />
+        </StateBoundary>
+      )}
 
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">

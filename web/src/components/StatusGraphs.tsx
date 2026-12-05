@@ -14,9 +14,21 @@ export interface StatusGraphsProps {
   services: ServiceDto[];
 }
 
+function selectPrimarySlo(slos: SloDto[]): SloDto | undefined {
+  return (
+    slos.find(
+      (s) =>
+        s.current_evaluation != null &&
+        Number(s.current_evaluation.denominator_eligible) > 0,
+    ) ??
+    slos.find((s) => s.current_evaluation != null) ??
+    slos[0]
+  );
+}
+
 function SliBudgetDonut({ slos }: { slos: SloDto[] }) {
   const [metric, setMetric] = useState<"sli" | "budget">("sli");
-  const primarySlo = slos[0];
+  const primarySlo = selectPrimarySlo(slos);
   const ev = primarySlo?.current_evaluation;
 
   const sliPct = ev ? Math.min(100, Math.max(0, Number(ev.sli_value) * 100)) : 0;
@@ -141,7 +153,8 @@ function SliBudgetDonut({ slos }: { slos: SloDto[] }) {
 
 function BurnRateBarChart({ slos }: { slos: SloDto[] }) {
   const [hoveredTier, setHoveredTier] = useState<number | null>(null);
-  const tiers = slos[0]?.current_evaluation?.tier_evaluations ?? [];
+  const primarySlo = selectPrimarySlo(slos);
+  const tiers = primarySlo?.current_evaluation?.tier_evaluations ?? [];
 
   const maxVal = Math.max(
     1,
@@ -159,7 +172,12 @@ function BurnRateBarChart({ slos }: { slos: SloDto[] }) {
           <BarChart3 className="size-4 text-primary" />
           Burn-Rate Windows
         </CardTitle>
-        <Badge variant="outline">{tiers.length} Tier{tiers.length === 1 ? "" : "s"}</Badge>
+        <div className="flex items-center gap-1.5">
+          {primarySlo && tiers.length > 0 && (
+            <Badge variant="secondary">{primarySlo.service}</Badge>
+          )}
+          <Badge variant="outline">{tiers.length} Tier{tiers.length === 1 ? "" : "s"}</Badge>
+        </div>
       </CardHeader>
       <CardContent className="space-y-3">
         {tiers.length === 0 ? (

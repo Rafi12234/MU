@@ -1,7 +1,10 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, test } from "vitest";
 import { App } from "@/app/App";
 import { AppProviders } from "@/app/providers";
+import { StatusGraphs } from "@/components/StatusGraphs";
+import { MOCK_SLOS } from "@/lib/mock-data";
 
 afterEach(cleanup);
 
@@ -43,4 +46,23 @@ test("navigates to minimal dashboard, interacts with status graphs, and returns 
   fireEvent.click(overviewBtn);
 
   expect(await screen.findByText("Operations Overview")).toBeInTheDocument();
+});
+
+test("status graphs select the first service with observed telemetry when slos[0] is empty", () => {
+  const observedSlo = MOCK_SLOS[0];
+  const emptyFirstSlo = {
+    ...observedSlo,
+    id: "SLO-UNOBSERVED",
+    service: "fx-rates-service",
+    current_evaluation: null,
+  };
+  render(
+    <MemoryRouter>
+      <StatusGraphs slos={[emptyFirstSlo, observedSlo]} incidents={[]} services={[]} />
+    </MemoryRouter>,
+  );
+
+  expect(screen.getAllByText(observedSlo.service).length).toBeGreaterThan(0);
+  expect(screen.getByText("85.8%")).toBeInTheDocument();
+  expect(screen.queryByText("No observed telemetry yet.")).not.toBeInTheDocument();
 });
