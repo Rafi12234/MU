@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from app.adapters.storage.privacy_sanitizer import Denied, sanitize_for_purpose
+from app.adapters.telemetry.self_trace import stage
 from app.core.domain.enums import Role
 from app.core.domain.models import Attribution, TrajectoryStep
 from app.core.policies.guardrails import (
@@ -169,10 +170,11 @@ class BoundedReasoning:
                 return review("Reasoning budget exhausted", steps=tuple(steps))
             start = time.monotonic()
             try:
-                reply = await asyncio.wait_for(
-                    self.transport.generate(prompt, min(1024, allowance)),
-                    timeout=min(25, deadline - start),
-                )
+                with stage("reasoning.llm"):
+                    reply = await asyncio.wait_for(
+                        self.transport.generate(prompt, min(1024, allowance)),
+                        timeout=min(25, deadline - start),
+                    )
             except Exception:
                 self.failures += 1
                 if self.failures >= 3:
@@ -266,9 +268,11 @@ class BoundedReasoning:
                 return review("Tool scope refused", steps=tuple(steps))
             calls -= 1
             try:
-                result = await asyncio.wait_for(
-                    self.tools[name](args), timeout=max(0.01, min(15, deadline - time.monotonic())),
-                )
+                with stage("tool." + name):
+                    result = await asyncio.wait_for(
+                        self.tools[name](args),
+                        timeout=max(0.01, min(15, deadline - time.monotonic())),
+                    )
             except Exception:
                 return review("Read tool unavailable", degraded=True, steps=tuple(steps))
             if scan_untrusted_text("tool", canonical(result)).suspected_injection:

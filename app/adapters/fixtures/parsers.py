@@ -158,7 +158,13 @@ def parse_logs(
         if svc != "unknown" and svc not in allowed_services:
             unknown_ids.add(svc)
         ts = parse_timestamp(item.get("timestamp", window_start.isoformat()), window_start)
-        raw_attrs = {str(k): str(v) for k, v in item.items() if k not in {"message", "timestamp"}}
+        raw_attrs = {
+            str(k): str(v) for k, v in item.items()
+            if k not in {"message", "timestamp", "attributes"}
+        }
+        nested = item.get("attributes")
+        if isinstance(nested, dict):
+            raw_attrs.update({str(k): str(v) for k, v in nested.items()})
         logs.append(
             LogLine(
                 timestamp=ts,

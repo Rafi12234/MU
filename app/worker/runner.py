@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import time
 import uuid
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +24,7 @@ from app.adapters.storage.outbox import Outbox
 from app.adapters.storage.postgres import Database
 from app.adapters.storage.progressive import validate_partition_plan
 from app.adapters.storage.repositories import Repositories
+from app.adapters.telemetry.self_trace import stage
 from app.api.auth import Principal
 from app.api.routes.commands import action_from, check_action, locked, transition
 from app.api.routes.read import event_on
@@ -159,6 +161,7 @@ class Worker:
             if result.state == "CI_REJECTED":
                 raise ValueError("Exact CI failed; proposal PR closed")
             if result.state == "SYNCED":
+                outcome["synced_observed_at"] = datetime.now(UTC).isoformat()
                 conn.execute(update(table).where(table.c.id == action["id"]).values(
                     execution_state="EXECUTED", outcome_payload=outcome, dry_run_verdict="PASS",
                     external_op_ref=str(outcome["pull_request"]),
@@ -216,7 +219,9 @@ def main() -> None:
             print("Optional GitOps configuration unavailable; fixture worker remains enabled")
         worker = Worker(db, simulator, f"worker-{uuid.uuid4().hex}", gitops)
         while True:
-            if not worker.run_once():
+            with stage("worker.tick"):
+                worked = worker.run_once()
+            if not worked:
                 time.sleep(2)
     finally:
         if github is not None:

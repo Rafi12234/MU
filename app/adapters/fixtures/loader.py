@@ -221,9 +221,11 @@ def load_scenario_bundle(
 
     metadata = {
         "title": data.get("title"),
+        "requests_per_second": window.get("requests_per_second"),
         "reading": data.get("reading"),
         "corrections": data.get("corrections"),
         "notes": data.get("notes"),
+        "pods": context.get("pods", {}) if isinstance(context, dict) else {},
     }
 
     return ScenarioBundle(

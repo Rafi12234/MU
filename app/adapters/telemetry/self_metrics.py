@@ -8,6 +8,8 @@ from collections.abc import Awaitable, Callable
 from fastapi import FastAPI, Request
 from fastapi.responses import PlainTextResponse, Response
 
+from app.adapters.telemetry.self_trace import stage
+
 
 class RequestMetrics:
     def __init__(self) -> None:
@@ -46,7 +48,16 @@ def install_metrics(app: FastAPI) -> None:
         start = time.monotonic()
         status = 500
         try:
-            response = await call_next(request)
+            path = request.url.path
+            # Only a fixed, allowlisted operation label enters platform telemetry.
+            stages = {
+                "plans": "stage.plan", "approvals": "stage.approve",
+                "actions": "stage.execute", "verification": "stage.verify",
+                "closure": "stage.close",
+            }
+            operation = stages.get(path.rsplit("/", 1)[-1], "api.request")
+            with stage(operation):
+                response = await call_next(request)
             status = response.status_code
             return response
         finally:

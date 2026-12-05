@@ -18,6 +18,10 @@ services:
       GITOPS_ARGO_URL: ${GITOPS_ARGO_URL:-}
       GITOPS_ARGO_APPLICATION: ${GITOPS_ARGO_APPLICATION:-}
       GITOPS_DEMO_NAMESPACE: ${GITOPS_DEMO_NAMESPACE:-}
+      GITOPS_VERIFY_ENABLED: ${GITOPS_VERIFY_ENABLED:-false}
+      GITOPS_VERIFY_PROMETHEUS_URL: ${GITOPS_VERIFY_PROMETHEUS_URL:-}
+      GITOPS_VERIFY_GITHUB_TOKEN_FILE: /srv/gitops-verify/github_token
+      GITOPS_VERIFY_ARGO_TOKEN_FILE: /srv/gitops-verify/argo_token
       API_INSTANCE_ID: api-1
       POSTGRES_URL: ${POSTGRES_URL:-}
       APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:-}
@@ -29,12 +33,16 @@ services:
       LOKI_URL: http://logs:3100
       TEMPO_URL: http://traces:3200
       OTEL_HTTP_ENDPOINT: http://collector:4318
+      OTEL_REPLAY_SPOOL_PATH: /srv/replay/spool.sqlite3
+      OTEL_SELF_ENABLED: ${OTEL_SELF_ENABLED:-true}
       REASONING_ADAPTER: ${REASONING_ADAPTER:-gemini}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_API_KEYS: ${GEMINI_API_KEYS:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-}
     volumes:
       - ../../fixtures:/srv/app/fixtures:ro
+      - ../../secrets/gitops-verify:/srv/gitops-verify:ro
+      - replaystate:/srv/replay
   api-2:
     build:
       context: ../..
@@ -52,6 +60,10 @@ services:
       GITOPS_ARGO_URL: ${GITOPS_ARGO_URL:-}
       GITOPS_ARGO_APPLICATION: ${GITOPS_ARGO_APPLICATION:-}
       GITOPS_DEMO_NAMESPACE: ${GITOPS_DEMO_NAMESPACE:-}
+      GITOPS_VERIFY_ENABLED: ${GITOPS_VERIFY_ENABLED:-false}
+      GITOPS_VERIFY_PROMETHEUS_URL: ${GITOPS_VERIFY_PROMETHEUS_URL:-}
+      GITOPS_VERIFY_GITHUB_TOKEN_FILE: /srv/gitops-verify/github_token
+      GITOPS_VERIFY_ARGO_TOKEN_FILE: /srv/gitops-verify/argo_token
       API_INSTANCE_ID: api-2
       POSTGRES_URL: ${POSTGRES_URL:-}
       APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:-}
@@ -63,12 +75,16 @@ services:
       LOKI_URL: http://logs:3100
       TEMPO_URL: http://traces:3200
       OTEL_HTTP_ENDPOINT: http://collector:4318
+      OTEL_REPLAY_SPOOL_PATH: /srv/replay/spool.sqlite3
+      OTEL_SELF_ENABLED: ${OTEL_SELF_ENABLED:-true}
       REASONING_ADAPTER: ${REASONING_ADAPTER:-gemini}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_API_KEYS: ${GEMINI_API_KEYS:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-}
     volumes:
       - ../../fixtures:/srv/app/fixtures:ro
+      - ../../secrets/gitops-verify:/srv/gitops-verify:ro
+      - replaystate:/srv/replay
   lb:
     image: haproxy:3.0-alpine
     volumes:
@@ -141,12 +157,49 @@ services:
       GITOPS_ARGO_APPLICATION: ${GITOPS_ARGO_APPLICATION:-}
       GITOPS_DEMO_NAMESPACE: ${GITOPS_DEMO_NAMESPACE:-}
       SIMULATED_CLUSTER_PATH: ${SIMULATED_CLUSTER_PATH:-}
+      OTEL_REPLAY_SPOOL_PATH: /srv/replay/spool.sqlite3
+      OTEL_SELF_ENABLED: ${OTEL_SELF_ENABLED:-true}
       GITOPS_TOKEN_FILE: /srv/gitops-secrets/github_token
       GITOPS_ARGO_TOKEN_FILE: /srv/gitops-secrets/argo_token
       TELEGRAM_ENABLED: ${TELEGRAM_ENABLED:-false}
     volumes:
       - workerstate:/srv/state
+      - replaystate:/srv/replay
       - ../../secrets/gitops:/srv/gitops-secrets:ro
+  telemetry-replay-worker:
+    build:
+      context: ../..
+      dockerfile: infra/compose/Dockerfile.api
+    command: ["/srv/app/.venv/bin/python", "-m", "app.worker.telemetry_replay"]
+    environment:
+      OTEL_HTTP_ENDPOINT: http://collector:4318
+      OTEL_REPLAY_SPOOL_PATH: /srv/replay/spool.sqlite3
+    volumes:
+      - replaystate:/srv/replay
+    restart: unless-stopped
+    depends_on:
+      - collector
+  audit-anchor-worker:
+    profiles: [blockchain]
+    build:
+      context: ../..
+      dockerfile: infra/compose/Dockerfile.api
+      args:
+        B15_INSTALL_EXTENSIONS: "true"
+    command: ["/srv/app/.venv/bin/python", "-m", "app.worker.anchor"]
+    environment:
+      POSTGRES_URL: ${POSTGRES_URL:-}
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:-}
+      APP_ENCRYPTION_KEY_ID: ${APP_ENCRYPTION_KEY_ID:-}
+      BLOCKCHAIN_ANCHOR_ENABLED: ${BLOCKCHAIN_ANCHOR_ENABLED:-false}
+      BLOCKCHAIN_RPC_URL: ${BLOCKCHAIN_RPC_URL:-}
+      BLOCKCHAIN_CHAIN_ID: ${BLOCKCHAIN_CHAIN_ID:-}
+      BLOCKCHAIN_ANCHOR_ADDRESS: ${BLOCKCHAIN_ANCHOR_ADDRESS:-}
+      BLOCKCHAIN_ANCHOR_ABI_FILE: /srv/chain-secrets/anchor_abi.json
+      BLOCKCHAIN_SIGNING_KEY_FILE: /srv/chain-secrets/signing_key
+    volumes:
+      - ../../secrets/blockchain:/srv/chain-secrets:ro
+    restart: unless-stopped
   telegram-notifier:
     profiles: [telegram]
     build:
@@ -194,6 +247,7 @@ services:
       - traces
 
 volumes:
+  replaystate:
   workerstate:
   grafanadata:
   promdata:

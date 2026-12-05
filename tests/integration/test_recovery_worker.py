@@ -98,6 +98,7 @@ def test_approval_queue_effect_and_replay(
         denied = client.post(endpoint+"/actions", headers=headers, json=execute)
         assert denied.status_code == 409
         assert denied.json()["error"] == "APPROVAL_REQUIRED"
+        assert set(denied.json()) == {"error", "message", "detail"}
         approval = client.post(endpoint+"/approvals", headers=headers, json={
             **actor, "plan_id": plan["plan_id"], "action_id": a["id"],
             "args_digest": a["args_digest"], "decision": "approved", "rationale": "fixture test",
@@ -152,8 +153,11 @@ raise SystemExit(87)
         assert replay.status_code == 200, replay.text
         assert replay.json()["replayed"] is True
         assert replay.json()["original_outcome"]["after"] == "3"
-        assert client.post(endpoint+"/closure", headers=headers,
-                           json={**actor, "note": "too early"}).status_code == 409
+        premature = client.post(endpoint+"/closure", headers=headers,
+                                json={**actor, "note": "too early"})
+        assert premature.status_code == 409, premature.text
+        assert set(premature.json()) == {"error", "message", "detail"}
+        assert premature.json()["error"] == "VERIFICATION_REQUIRED"
         verified_run = "RUN-VER-" + suffix
         with db.transaction() as conn:
             repo.insert_on(conn, "fixture_runs", {
@@ -186,6 +190,19 @@ raise SystemExit(87)
                              json={**actor, "note": "fixture recovery verified"})
         assert closed.status_code == 200, closed.text
         assert closed.json()["status"] == "RESOLVED"
+        # Idempotency must precede lifecycle checks, even after closure.
+        after_close = client.post(endpoint+"/actions", headers=headers, json=execute)
+        assert after_close.status_code == 200, after_close.text
+        assert after_close.json()["replayed"] is True
+        assert after_close.json()["original_outcome"] == replay.json()["original_outcome"]
+        assert not Worker(db, sim, "test-worker-restarted").run_once()
+        assert json.loads(sim.path.read_text(encoding="utf-8")) == durable
+        invalid = client.post(endpoint+"/verification", headers=headers, json={
+            **actor, "verification_run_id": verified_run,
+        })
+        assert invalid.status_code == 409, invalid.text
+        assert set(invalid.json()) == {"error", "message", "detail"}
+        assert invalid.json()["error"] == "INVALID_STATE_TRANSITION"
         if cp is not None:
             with db.engine.connect() as conn:
                 assert conn.execute(text(

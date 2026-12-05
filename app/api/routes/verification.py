@@ -2,20 +2,25 @@
 from __future__ import annotations
 
 import math
-from datetime import datetime
+import os
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
+import httpx
 from fastapi import APIRouter
 from pydantic import Field
 from sqlalchemy import select, text, update
 from sqlalchemy.engine import Connection
 
+from app.adapters.git_remediation.config import GitOpsConfig
+from app.adapters.git_remediation.github_saga import GitHubSaga, clients
+from app.adapters.git_remediation.live_verification import metrics_client, read_hold
 from app.adapters.storage.checkpoint_store import mark_verified_on
 from app.adapters.storage.progressive import preceding_verified
 from app.adapters.storage.repositories import Repositories
 from app.api.auth import CurrentPrincipal
-from app.api.routes.commands import Command, locked, new_id, require_actor, transition
+from app.api.routes.commands import Command, action_from, locked, new_id, require_actor, transition
 from app.api.routes.read import State, event_on
 from app.core.domain.enums import ChangeSource, HistoryEventType
 from app.core.domain.errors import (
@@ -106,6 +111,94 @@ def no_load_regression(
     )
 
 
+def verify_live(
+    conn: Connection, repo: Repositories, row: dict[str, Any],
+    action: dict[str, Any], principal: Any,
+) -> dict[str, Any]:
+    """Only deployment-configured read-only sources may verify a connected effect."""
+    receipt = action["outcome_payload"] or {}
+    try:
+        config = GitOpsConfig.load()
+        if config is None or os.getenv("GITOPS_VERIFY_ENABLED") != "true":
+            raise ValueError("Live verification disabled")
+        synced = datetime.fromisoformat(receipt["synced_observed_at"])
+        if (synced.tzinfo is None or receipt.get("saga_state") != "SYNCED"
+                or receipt.get("live_field_readback") is not True):
+            raise ValueError("Missing trusted synchronization receipt")
+        # These are separate read-only deployment credentials; no mutation is permitted.
+        gh, argo = clients(config, os.environ["GITOPS_VERIFY_GITHUB_TOKEN_FILE"],
+                           os.environ["GITOPS_VERIFY_ARGO_TOKEN_FILE"])
+        with gh, argo:
+            saga = GitHubSaga(config, gh, argo)
+            observed_state = saga.advance(action_from(action), mutate=False)
+            cause = (observed_state.state == "SYNCED"
+                     and observed_state.evidence.get("merge_commit") == receipt["merge_commit"])
+            slo = repo.get_on(conn, "slo_configs", service=row["service_id"])
+            with metrics_client(config) as prometheus:
+                hold = read_hold(
+                    prometheus, service=row["service_id"], namespace=config.namespace,
+                    synced_at=synced, now=datetime.now(UTC),
+                    min_requests=slo["low_traffic_min_requests"],
+                )
+            # Re-read the exact controller resource after the hold evidence was obtained.
+            after_state = saga.advance(action_from(action), mutate=False)
+            cause = (cause and after_state.state == "SYNCED"
+                     and after_state.evidence.get("merge_commit") == receipt["merge_commit"])
+    except (ValueError, KeyError, TypeError, OSError, httpx.HTTPError) as exc:
+        raise VerificationRequiredError(
+            "Independent live evidence unavailable", "Confirm demo configuration and fresh hold",
+        ) from exc
+    result = verify_recovery(
+        before_sli=None, after_sli=hold.sli, cause_removed=cause,
+        hold_seconds=120, coverage_pct=Decimal(1), target_sli=Decimal(slo["objective"]),
+        retry_amplification=hold.attempts_per_request,
+    )
+    symptom = (result.symptom_resolved is True and hold.attempts_per_request <= Decimal(1)
+               and hold.p99_ms <= Decimal(slo["latency_target_ms"]))
+    verified = cause and symptom
+    evidence = []
+    for query in hold.queries:
+        query_id = new_id("QUERY")
+        repo.insert_on(conn, "query_records", {
+            "id": query_id, "incident_id": row["id"], "backend": "prometheus",
+            "query_text": query, "result_ids": [], "result_count": 5,
+            "scope": {"source": "independent_demo_metrics", "namespace": config.namespace,
+                      "interval_start": hold.start.isoformat(),
+                      "interval_end": hold.end.isoformat()},
+        })
+        evidence.append(query_id)
+    verification_id = new_id("VER")
+    repo.insert_on(conn, "verifications", {
+        "id": verification_id, "incident_id": row["id"], "action_id": action["id"],
+        "cause_removed": cause, "symptom_resolved": symptom, "hold_seconds": 120,
+        "coverage_pct": Decimal(100), "before_sli": None, "after_sli": hold.sli,
+        "verified_by": principal.actor_id,
+        "metastable_storm": cause and not symptom and hold.attempts_per_request > Decimal(1),
+        "evidence_ids": evidence, "evaluation_window_start": hold.start,
+        "evaluation_window_end": hold.end, "hold_started_at": hold.start,
+        "hold_completed_at": hold.end,
+        "verification_status": "VERIFIED" if verified else "INCONCLUSIVE",
+    })
+    event_id = event_on(conn, row["id"], HistoryEventType.RECOVERY_VERIFIED, principal,
+                        "Independent live GitOps controller and edge hold evaluated", {}, {
+                            "verified": verified, "cause_removed": cause,
+                            "symptom_resolved": symptom, "merge_commit": receipt["merge_commit"],
+                            "eligible": hold.eligible, "p99_ms": str(hold.p99_ms),
+                            "attempts_per_request": str(hold.attempts_per_request),
+                            "notification_action_id": action["id"],
+                            "notification_verification_id": verification_id,
+                        })
+    if not verified:
+        row = transition(conn, repo, row, "ESCALATED")
+        event_on(conn, row["id"], HistoryEventType.INCIDENT_ESCALATED, principal,
+                 "Live verification failed; no independently proven compensating state", {}, row)
+    return {"incident_id": row["id"], "status": row["status"], "cause_removed": cause,
+            "symptom_resolved": symptom, "verified": verified, "event_id": event_id,
+            "mode": "live", "metastable_storm_detected": (
+                cause and not symptom and hold.attempts_per_request > Decimal(1)
+            )}
+
+
 @router.post("/incidents/{id}/verification")
 def verify(id: str, payload: VerificationInput, principal: CurrentPrincipal,
            app: State) -> dict[str, Any]:
@@ -125,10 +218,12 @@ def verify(id: str, payload: VerificationInput, principal: CurrentPrincipal,
         if action is None:
             raise VerificationRequiredError("No executed action", "Observe recovery after action")
         if "gitops" in action["args"]:
-            raise VerificationRequiredError(
-                "GitOps recovery needs independent live telemetry verification",
-                "Fixture evidence cannot verify a connected controller effect",
-            )
+            if payload.verification_run_id != "live":
+                raise VerificationRequiredError(
+                    "GitOps recovery needs independent live telemetry verification",
+                    "Fixture evidence cannot verify a connected controller effect",
+                )
+            return verify_live(conn, repo, row, dict(action), principal)
         initial = repo.get_on(conn, "fixture_runs", run_id=row["run_id"])
         after_run = repo.get_on(conn, "fixture_runs", run_id=payload.verification_run_id)
         if (
