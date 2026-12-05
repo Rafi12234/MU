@@ -108,3 +108,21 @@ test("connected recovery links converge on the numbered incident workflow",async
   expect(screen.getByText("Propose scoped rollback")).toBeDisabled();
   expect(execute).not.toHaveBeenCalled();
 });
+
+test("failed incident refresh retains the confirmed root cause and blocks writes until recovery",async()=>{
+  const detail=mockIncidentDetail("INC-001")!;
+  detail.incident={...detail.incident,status:"ATTRIBUTED",decision_state:"CONFIRMED",autonomy_level:"L2"};
+  detail.actions=[];
+  detail.plans=[];
+  const read=vi.spyOn(apiClient,"getIncident").mockResolvedValueOnce(detail).mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValue(detail);
+  open("/incidents/INC-001");
+  expect(await screen.findByText("Incident recovery workspace")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button",{name:"Refresh incident"}));
+  expect(await screen.findByText("Could not refresh incident. Your last recorded results are preserved.")).toBeInTheDocument();
+  expect(screen.getByText("Recorded root cause")).toBeInTheDocument();
+  expect(screen.getByText("Propose scoped rollback")).toBeDisabled();
+  fireEvent.click(screen.getByRole("button",{name:"Refresh incident"}));
+  await waitFor(()=>expect(screen.queryByText("Could not refresh incident. Your last recorded results are preserved.")).not.toBeInTheDocument());
+  expect(screen.getByText("Propose scoped rollback")).toBeEnabled();
+  expect(read).toHaveBeenCalledTimes(3);
+});
