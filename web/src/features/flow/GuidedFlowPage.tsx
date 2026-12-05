@@ -42,7 +42,7 @@ export function GuidedFlowPage() {
   const [step, setStep] = useState(0);
   const [selectedId, setSelectedId] = useState("");
   const [scenario, setScenario] = useState("A");
-  const [adapter, setAdapter] = useState<"fixture" | "github_demo">("github_demo");
+  const [adapter, setAdapter] = useState<"fixture" | "github_demo">("fixture");
   const [runId, setRunId] = useState(() => `flow-${Date.now().toString(36)}`);
   const [reviewed, setReviewed] = useState(false);
   const [rationale, setRationale] = useState("Verified config diff and blast radius");
@@ -155,15 +155,37 @@ export function GuidedFlowPage() {
     mutationFn: async () => {
       const attr = detail.data?.attribution;
       if (!attr) throw new Error("Confirm attribution first");
-      return apiClient.createPlan(activeIncidentId, {
-        actor: actorId,
-        execution_adapter: adapter,
-        actions: [{ action: "roll_back", target: `${attr.object_kind}/${attr.object_name}` }],
-      });
+      try {
+        return {
+          res: await apiClient.createPlan(activeIncidentId, {
+            actor: actorId,
+            execution_adapter: adapter,
+            actions: [{ action: "roll_back", target: `${attr.object_kind}/${attr.object_name}` }],
+          }),
+          fellBack: false,
+        };
+      } catch (err) {
+        if (adapter === "github_demo" && err instanceof Error && err.message.includes("GitOps demo scope unavailable")) {
+          setAdapter("fixture");
+          return {
+            res: await apiClient.createPlan(activeIncidentId, {
+              actor: actorId,
+              execution_adapter: "fixture",
+              actions: [{ action: "roll_back", target: `${attr.object_kind}/${attr.object_name}` }],
+            }),
+            fellBack: true,
+          };
+        }
+        throw err;
+      }
     },
-    onSuccess: () => {
+    onSuccess: ({ fellBack }) => {
       setActionError(null);
-      setStatusMsg("Scoped rollback plan proposed.");
+      setStatusMsg(
+        fellBack
+          ? "GitHub Bot (GITOPS_DEMO_ENABLED) not configured — fell back to Isolated Fixture Simulator and proposed rollback."
+          : "Scoped rollback plan proposed.",
+      );
       refreshAll();
     },
     onError: (e) => setActionError(e),
