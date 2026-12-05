@@ -841,8 +841,14 @@ export function GuidedFlowPage() {
             </span>
             <Button
               type="button"
-              disabled={step === STEPS.length - 1}
-              onClick={() => setStep((s) => Math.min(STEPS.length - 1, s + 1))}
+              onClick={() => {
+                if (step < STEPS.length - 1) {
+                  setStep((s) => s + 1);
+                } else {
+                  setStatusMsg("Workflow completed.");
+                  setStep(0);
+                }
+              }}
             >
               {step < STEPS.length - 1 ? `Next: ${STEPS[step + 1].label}` : "Done"}
               <ArrowRight className="size-4" />
