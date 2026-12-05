@@ -268,11 +268,12 @@ async def analyze(id: str, payload: AnalyzeInput, principal: CurrentPrincipal,
             .query(svc, start, end, incident_id=id),
         )
     else:
-        bundle, _ = await asyncio.to_thread(load_pinned, run["scenario_code"], run["run_id"])
+        fixture, _ = await asyncio.to_thread(load_pinned, run["scenario_code"], run["run_id"])
+        bundle = fixture
         batches = await asyncio.gather(
-            FixtureMetricsQuery(bundle).query(svc, start, end, incident_id=id),
-            FixtureLogQuery(bundle).query(svc, start, end, incident_id=id),
-            FixtureTraceQuery(bundle).query(svc, start, end, incident_id=id),
+            FixtureMetricsQuery(fixture).query(svc, start, end, incident_id=id),
+            FixtureLogQuery(fixture).query(svc, start, end, incident_id=id),
+            FixtureTraceQuery(fixture).query(svc, start, end, incident_id=id),
         )
     known = [item["id"] for item in observed["observations"]]
     linked_revisions = {link["observation_id"] for link in links

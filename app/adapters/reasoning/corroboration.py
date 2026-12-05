@@ -138,8 +138,10 @@ def rank_pool_candidates(
                 break
         if pair is None:
             continue
-        ids = tuple(dict.fromkeys(source_ids[:2] + overflow_ids[:2] + active_ids[:1] + list(pair)))
-        ranked.append(PoolProof(str(row["id"]), 3 if active_ids else 2, ids))
+        evidence = tuple(dict.fromkeys(
+            source_ids[:2] + overflow_ids[:2] + active_ids[:1] + list(pair)
+        ))
+        ranked.append(PoolProof(str(row["id"]), 3 if active_ids else 2, evidence))
     return sorted(ranked, key=lambda p: (-p.score, p.revision_id))
 
 
