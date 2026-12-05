@@ -29,12 +29,14 @@ services:
       LOKI_URL: http://logs:3100
       TEMPO_URL: http://traces:3200
       OTEL_HTTP_ENDPOINT: http://collector:4318
+      OTEL_REPLAY_SPOOL_PATH: /srv/replay/spool.sqlite3
       REASONING_ADAPTER: ${REASONING_ADAPTER:-gemini}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_API_KEYS: ${GEMINI_API_KEYS:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-}
     volumes:
       - ../../fixtures:/srv/app/fixtures:ro
+      - replaystate:/srv/replay
   api-2:
     build:
       context: ../..
@@ -63,12 +65,14 @@ services:
       LOKI_URL: http://logs:3100
       TEMPO_URL: http://traces:3200
       OTEL_HTTP_ENDPOINT: http://collector:4318
+      OTEL_REPLAY_SPOOL_PATH: /srv/replay/spool.sqlite3
       REASONING_ADAPTER: ${REASONING_ADAPTER:-gemini}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_API_KEYS: ${GEMINI_API_KEYS:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-}
     volumes:
       - ../../fixtures:/srv/app/fixtures:ro
+      - replaystate:/srv/replay
   lb:
     image: haproxy:3.0-alpine
     volumes:
@@ -147,6 +151,19 @@ services:
     volumes:
       - workerstate:/srv/state
       - ../../secrets/gitops:/srv/gitops-secrets:ro
+  telemetry-replay-worker:
+    build:
+      context: ../..
+      dockerfile: infra/compose/Dockerfile.api
+    command: ["/srv/app/.venv/bin/python", "-m", "app.worker.telemetry_replay"]
+    environment:
+      OTEL_HTTP_ENDPOINT: http://collector:4318
+      OTEL_REPLAY_SPOOL_PATH: /srv/replay/spool.sqlite3
+    volumes:
+      - replaystate:/srv/replay
+    restart: unless-stopped
+    depends_on:
+      - collector
   telegram-notifier:
     profiles: [telegram]
     build:
@@ -194,6 +211,7 @@ services:
       - traces
 
 volumes:
+  replaystate:
   workerstate:
   grafanadata:
   promdata:

@@ -7,6 +7,7 @@ from collections import deque
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -17,6 +18,7 @@ from app.adapters.telemetry import (
     MetricSeries,
     TraceSpan,
 )
+from app.adapters.telemetry.durable_spool import DurableSpool
 from app.adapters.telemetry.otlp_payloads import (
     build_otlp_log_payload,
     build_otlp_metric_payload,
@@ -81,12 +83,14 @@ class OTelReplayer:
         max_retries: int = 3,
         timeout_seconds: float = 5.0,
         client: httpx.AsyncClient | None = None,
+        spool_path: Path | None = None,
     ) -> None:
         self._endpoint = otlp_http_endpoint.rstrip("/")
         self._max_spool_size = max_spool_size
         self._max_retries = max_retries
         self._timeout = timeout_seconds
         self._external_client = client
+        self._durable = DurableSpool(spool_path) if spool_path is not None else None
         self._seen_keys: set[str] = set()
         self._watermarks: dict[str, ReplayWatermark] = {}
         self._spool: deque[_SpooledPayload] = deque(maxlen=max_spool_size)
@@ -200,7 +204,28 @@ class OTelReplayer:
 
         collector_failed = False
         for sig, key, payload in items:
-            ok, err = await self._post_otlp(f"/v1/{sig}", payload)
+            if self._durable is not None:
+                state = self._durable.enqueue(key, sig, payload)
+                if state == "DONE":
+                    skipped += 1
+                    continue
+                if state == "FULL":
+                    collector_failed = True
+                    gaps.append(EvidenceGap(
+                        "SPOOL_FULL", "otel-collector", "Durable queue capacity exceeded",
+                        recoverable=False,
+                    ))
+                    continue
+                item = self._durable.claim(key)
+                if item is None:
+                    collector_failed = True
+                    spooled += 1
+                    continue
+                _, _, payload, lease = item
+                ok, err = await self._post_otlp(f"/v1/{sig}", payload)
+                ok = self._durable.finish(key, lease, ok) and ok
+            else:
+                ok, err = await self._post_otlp(f"/v1/{sig}", payload)
             if ok:
                 self._seen_keys.add(key)
                 self._outage_started_at = None
@@ -214,9 +239,10 @@ class OTelReplayer:
                 collector_failed = True
                 if self._outage_started_at is None:
                     self._outage_started_at = current_time
-                self._spool.append(
-                    _SpooledPayload(signal_type=sig, dedup_key=key, payload=payload, attempts=1)
-                )
+                if self._durable is None:
+                    self._spool.append(
+                        _SpooledPayload(signal_type=sig, dedup_key=key, payload=payload, attempts=1)
+                    )
                 spooled += 1
                 outage_seconds = (current_time - self._outage_started_at).total_seconds()
                 gaps.append(
@@ -257,6 +283,18 @@ class OTelReplayer:
     async def flush_spool(self) -> int:
         """Retry spooled payloads up to max_retries; return count flushed."""
         flushed = 0
+        if self._durable is not None:
+            # Bound each drain; stop on the first failure to avoid a tight retry loop.
+            for _ in range(self._max_spool_size):
+                claimed = self._durable.claim()
+                if claimed is None:
+                    break
+                key, signal, payload, lease = claimed
+                ok, _ = await self._post_otlp(f"/v1/{signal}", payload)
+                if not self._durable.finish(key, lease, ok) or not ok:
+                    break
+                flushed += 1
+            return flushed
         remaining: deque[_SpooledPayload] = deque(maxlen=self._max_spool_size)
         while self._spool:
             item = self._spool.popleft()

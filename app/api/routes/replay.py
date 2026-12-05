@@ -6,6 +6,7 @@ import os
 import uuid
 from dataclasses import asdict
 from decimal import Decimal
+from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import APIRouter
@@ -113,7 +114,9 @@ def detect(repo: Repositories, bundle: Any, principal: Any) -> list[str]:
         for svc in sorted(configs.keys() | metric_signals.keys() | pods.keys()):
             row = configs.get(svc)
             scoped = [o for o in bundle.requests if o.service == svc]
-            if svc not in topology or (not scoped and svc not in metric_signals and svc not in pods):
+            if svc not in topology or (
+                not scoped and svc not in metric_signals and svc not in pods
+            ):
                 continue
             slo = None
             if scoped and row is not None:
@@ -189,7 +192,11 @@ async def export_fixture_signals(bundle: ScenarioBundle) -> dict[str, Any]:
     """Export pinned fixture signals without relabeling cumulative series as gauges."""
     metrics = tuple(m for m in bundle.metrics if not m.labels.get("mu_sample_type"))
     omitted = len(bundle.metrics) - len(metrics)
-    replayer = OTelReplayer(os.getenv("OTEL_HTTP_ENDPOINT") or "http://collector:4318")
+    spool_path = os.getenv("OTEL_REPLAY_SPOOL_PATH")
+    replayer = OTelReplayer(
+        os.getenv("OTEL_HTTP_ENDPOINT") or "http://collector:4318",
+        spool_path=Path(spool_path) if spool_path else None,
+    )
     result = await replayer.replay_batch(
         bundle.run_id, sequence=1, metrics=metrics, logs=bundle.logs, traces=bundle.traces,
     )

@@ -27,10 +27,12 @@ def observed_pods(
         values = [sample.value for sample in metric.samples if sample.timestamp == now]
         if not values:
             continue
-        if (metric.metric_name == "kube_pod_status_ready"
-                and metric.raw_labels.get("condition", "true") == "true"):
-            if all(value in (0, 1) for value in values):
-                ready.setdefault(pod, set()).update(bool(value) for value in values)
+        if (
+            metric.metric_name == "kube_pod_status_ready"
+            and metric.raw_labels.get("condition", "true") == "true"
+            and all(value in (0, 1) for value in values)
+        ):
+            ready.setdefault(pod, set()).update(bool(value) for value in values)
         elif metric.metric_name == "kube_pod_container_status_restarts_total":
             if all(value >= 0 and float(value).is_integer() for value in values):
                 restarts.setdefault(pod, set()).update(int(value) for value in values)
