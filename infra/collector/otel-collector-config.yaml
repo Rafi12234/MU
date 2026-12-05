@@ -100,6 +100,12 @@ service:
       receivers: [otlp]
       processors: [memory_limiter, resource, transform/semconv, batch]
       exporters: [prometheusremotewrite, prometheus]
+    # Separate scrape pipeline avoids double-writing the authoritative self metrics
+    # that Prometheus already scrapes directly.
+    metrics/self:
+      receivers: [prometheus]
+      processors: [memory_limiter, batch]
+      exporters: [prometheus]
     logs:
       receivers: [otlp]
       processors: [memory_limiter, resource, transform/semconv, batch]

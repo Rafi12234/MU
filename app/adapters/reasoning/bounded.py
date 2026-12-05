@@ -29,7 +29,8 @@ SYSTEM = (
     "Select the most plausible candidate only when supported by cited observations; "
     "otherwise request review and explain missing evidence. A candidate is a hypothesis "
     "until independently corroborated. Never invent facts or numerical confidence. "
-    "Never execute changes."
+    "For read tools use the exact service and read_scope window_start/window_end; "
+    "get_trace accepts only a supplied trace alias. Never execute changes."
 )
 
 
@@ -123,6 +124,8 @@ class BoundedReasoning:
         if time.monotonic() < self.open_until:
             return await RulesReasoning().step(context, (), budget)
         service = context["service"]
+        if not isinstance(service, str):
+            return review("Invalid service scope")
         known = set(context.get("evidence_ids", []))
         raw_candidates = context.get("candidates", [])
         candidates = {
@@ -185,7 +188,8 @@ class BoundedReasoning:
             tokens -= reply.tokens
             checked = validate_model_output(
                 reply.text, frozenset(known),
-                frozenset(str(c.get("object_name", "")) for c in candidates.values()),
+                frozenset({service}) | frozenset(
+                    str(c.get("object_name", "")) for c in candidates.values()),
             )
             if not checked.valid or checked.parsed is None:
                 return review("Invalid or unsupported model output", steps=tuple(steps))
@@ -274,5 +278,10 @@ class BoundedReasoning:
             )
             if isinstance(clean_result, Denied):
                 return review("Tool result denied by privacy gate", steps=tuple(steps))
+            steps[-1] = TrajectoryStep(
+                index + 1, digest, "Read-only scoped evidence returned", name,
+                {k: v for k, v in args.items() if k != "trace_id"}, "read_completed", ("strict JSON", "scope", "privacy"),
+                (time.monotonic() - start) * 1000, reply.tokens, reply.model,
+            )
             data = {**data, "query_records": clean_result.data}
         return review("Step budget exhausted", steps=tuple(steps))

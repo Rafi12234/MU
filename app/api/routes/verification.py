@@ -70,14 +70,18 @@ def observed(
 
 
 def observed_load(
-    conn: Connection, repo: Repositories, run: dict[str, Any], service: str, route: str,
-) -> tuple[int, Decimal] | None:
+    conn: Connection, repo: Repositories, run: dict[str, Any], service: str, route: str | None,
+) -> tuple[int, Decimal> | None:
     table = repo.table("request_observations")
-    rows = conn.execute(select(table).where(
-        table.c.run_id == run["run_id"], table.c.service == service, table.c.route == route,
+    stmt = select(table).where(
+        table.c.run_id == run["run_id"], table.c.service == service,
         table.c.timestamp >= run["window_start"], table.c.timestamp < run["window_end"],
         ~table.c.is_canary, ~table.c.mesh_rejected,
-    ).order_by(table.c.timestamp, table.c.id).limit(100001)).mappings().all()
+    )
+    if route is not None:
+        stmt = stmt.where(table.c.route == route)
+    rows = conn.execute(stmt.order_by(table.c.timestamp, table.c.id)
+                        .limit(100001)).mappings().all()
     if len(rows) > 100000:
         raise InvalidInputError("Verification load too large", "Use bounded window")
     first = {r["request_identity"] or r["raw_req_id"]: r for r in rows
@@ -167,18 +171,22 @@ def verify(id: str, payload: VerificationInput, principal: CurrentPrincipal,
         if len(restored) == 1:
             evidence.append(restored[0]["id"])
         config = repo.get_on(conn, "slo_configs", service=row["service_id"])
+        load = observed_load(conn, repo, after_run, row["service_id"], route)
         result = verify_recovery(
             before_sli=before, after_sli=after, cause_removed=cause,
             hold_seconds=seconds, coverage_pct=coverage,
             target_sli=Decimal(config["objective"]),
+            retry_amplification=load[1] if load else Decimal(1),
         )
         verified = (
             result.cause_removed is True and result.symptom_resolved is True
             and bool(evidence) and result.hold_satisfied and result.coverage_satisfied
         )
-        # Require every observed eligible request across the hold to be successful.
-        # This conservative initial fixture gate cannot hide transient regressions.
-        verified = verified and after == Decimal(1)
+        # Require a sufficiently covered hold and no persistent retry amplification.
+        # Progressive partitions retain their stricter full-success safety gate.
+        verified = verified and load is not None and load[1] <= Decimal(1)
+        if route is not None:
+            verified = verified and after == Decimal(1)
         if route is not None:
             verified = verified and no_load_regression(
                 conn, repo, initial, after_run, row["service_id"], route,
@@ -246,6 +254,7 @@ def verify(id: str, payload: VerificationInput, principal: CurrentPrincipal,
             "cause_removed": cause, "symptom_resolved": result.symptom_resolved,
             "hold_seconds": 120, "coverage_pct": coverage * 100,
             "before_sli": before, "after_sli": after, "verified_by": principal.actor_id,
+            "metastable_storm": result.metastable_storm_detected,
             "evidence_ids": evidence,
             "evaluation_window_start": after_run["window_start"],
             "evaluation_window_end": after_run["window_end"],

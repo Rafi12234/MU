@@ -14,11 +14,14 @@ from sqlalchemy import select, text, update
 
 from app.adapters.fixtures.adapters import FixtureLogQuery, FixtureMetricsQuery, FixtureTraceQuery
 from app.adapters.fixtures.ingest import SCENARIOS, load_pinned, persist
-from app.adapters.reasoning.bounded import BoundedReasoning, RulesReasoning
+from app.adapters.reasoning.bounded import BoundedReasoning, RulesReasoning, review
 from app.adapters.reasoning.context import diff_value, observed_context, safe_item
+from app.adapters.reasoning.fault import exercise
 from app.adapters.reasoning.gemini import GeminiTransport
 from app.adapters.reasoning.learning import FeedbackReasoning, LearningStore
+from app.adapters.reasoning.read_tools import bind_read_tools, mechanism_report
 from app.adapters.storage.repositories import Repositories
+from app.adapters.telemetry.correlator import TelemetryCorrelator
 from app.adapters.telemetry.loki_adapter import LokiLogAdapter
 from app.adapters.telemetry.otel_replayer import OTelReplayer
 from app.adapters.telemetry.prometheus_adapter import PrometheusMetricsAdapter
@@ -27,11 +30,12 @@ from app.api.auth import CurrentPrincipal
 from app.api.routes.commands import Command, locked, new_id, require_actor, transition
 from app.api.routes.read import RULES, State, encoded, event_on
 from app.core.domain.enums import AutonomyLevel, BudgetingStrategy, HistoryEventType
-from app.core.domain.errors import InvalidStateTransitionError
+from app.core.domain.errors import InvalidInputError, InvalidStateTransitionError
 from app.core.domain.models import ExclusionRule, ServiceNode, SLOConfig
 from app.core.policies.burn_ladder import DEFAULT_BURN_TIERS
+from app.core.policies.guardrails import scan_untrusted_text
 from app.core.ports.reasoning import ReasoningPort
-from app.core.stages.advanced_evidence import diagnostics
+from app.core.stages.advanced_evidence import advisory_signals, diagnostics
 from app.core.stages.correlate_blast import compute_blast_radius
 from app.core.stages.observe import evaluate_from_requests
 
@@ -47,7 +51,30 @@ class ReplayInput(Command):
 @router.get("/scenarios")
 def scenarios(principal: CurrentPrincipal) -> dict[str, Any]:
     principal.require("read")
-    return {"scenarios": sorted(SCENARIOS), "quarantined": ["Q", "R"]}
+    return {"scenarios": sorted(SCENARIOS), "quarantined": ["Q", "R"],
+            "adversarial_enabled": os.getenv("ADVERSARIAL_TEST_ENABLED") == "true"}
+
+
+class AdversarialInput(Command):
+    confirm_isolation: Literal[True]
+
+
+@router.post("/scenarios/adversarial/{case}")
+async def adversarial(
+    case: Literal["Q", "R"], payload: AdversarialInput, principal: CurrentPrincipal, app: State,
+) -> dict[str, Any]:
+    principal.require("plan:write")
+    require_actor(principal, payload.actor)
+    if os.getenv("ADVERSARIAL_TEST_ENABLED") != "true":
+        raise InvalidInputError("Adversarial regression disabled", "Enable isolated demo mode")
+    report = await exercise(case)
+    repo = await asyncio.to_thread(app.repositories)
+    with repo.db.transaction() as conn:
+        conn.execute(text("SELECT pg_advisory_xact_lock(hashtext('ADVERSARIAL-REGRESSION'))"))
+        event_on(conn, "ADVERSARIAL-REGRESSION", HistoryEventType.GUARDRAIL_TRIGGERED,
+                 principal, "Offline pinned guardrail regression; no incident mutation", {},
+                 report)
+    return report
 
 
 @router.get("/runs")
@@ -71,40 +98,53 @@ def detect(repo: Repositories, bundle: Any, principal: Any) -> list[str]:
             tuple(d["callee_service_id"] for d in deps if d["caller_service_id"] == s["id"]),
         ) for s in services}
         control = repo.get_on(conn, "global_agent_control", singleton_id=1)
-        for row in repo.list_on(conn, "slo_configs"):
-            svc = row["service"]
+        metric_signals = (advisory_signals(diagnostics(bundle.metrics, bundle.window_end),
+                                           set(topology)) if not bundle.requests else {})
+        configs = {row["service"]: row for row in repo.list_on(conn, "slo_configs")}
+        for svc in sorted(configs.keys() | metric_signals.keys()):
+            row = configs.get(svc)
             scoped = [o for o in bundle.requests if o.service == svc]
-            if not scoped or svc not in topology:
+            if svc not in topology or (not scoped and svc not in metric_signals):
                 continue
-            config = SLOConfig(
-                row["id"], svc, Decimal(row["objective"]), row["window_days"],
-                BudgetingStrategy(row["strategy"]), DEFAULT_BURN_TIERS,
-                tuple(ExclusionRule(rid, label, field, "eq", True,
-                                    bool(row["exclusions"].get(key, True)))
-                      for key, rid, label, field in RULES),
-                row["latency_target_ms"], row["low_traffic_min_requests"], row["config_version"],
-            )
-            output = evaluate_from_requests(
-                scoped, config, now=bundle.window_end,
-                on_edge_path=topology[svc].on_edge_path,
-                rolling_window_requests=max(1, len({o.request_id for o in scoped})),
-            )
-            slo = output.slo_result
-            if slo is None or slo.sli_value >= config.objective:
-                continue
+            slo = None
+            if scoped and row is not None:
+                config = SLOConfig(
+                    row["id"], svc, Decimal(row["objective"]), row["window_days"],
+                    BudgetingStrategy(row["strategy"]), DEFAULT_BURN_TIERS,
+                    tuple(ExclusionRule(rid, label, field, "eq", True,
+                                        bool(row["exclusions"].get(key, True)))
+                          for key, rid, label, field in RULES),
+                    row["latency_target_ms"], row["low_traffic_min_requests"], row["config_version"],
+                )
+                output = evaluate_from_requests(
+                    scoped, config, now=bundle.window_end,
+                    on_edge_path=topology[svc].on_edge_path,
+                    rolling_window_requests=max(1, len({o.request_id for o in scoped})),
+                )
+                slo = output.slo_result
+                if slo is None or slo.sli_value >= config.objective:
+                    continue
             blast = compute_blast_radius(svc, topology, slo, scoped)
+            blast_data = encoded(asdict(blast))
+            if slo is None:
+                blast_data.update({"budget_basis": "unknown", "impact_measured": False,
+                                   "metric_signals": metric_signals[svc]})
             inc_id = new_id("INC")
             record = repo.insert_on(conn, "incidents", {
                 "id": inc_id, "run_id": bundle.run_id, "service_id": svc,
-                "summary": "Observed fixture SLI below objective; attribution unconfirmed",
-                "severity": blast.severity.value, "severity_reason": blast.severity_reason,
-                "autonomy_level": control["default_autonomy_level"],
-                "blast_radius": encoded(asdict(blast)),
-                "error_budget_consumed": slo.error_budget_consumed,
-                "error_budget_remaining": slo.error_budget_remaining,
+                "summary": ("Observed fixture SLI below objective; attribution unconfirmed"
+                            if slo is not None else "; ".join(metric_signals[svc])),
+                "severity": blast.severity.value if slo is not None else "UNATTRIBUTED",
+                "severity_reason": (blast.severity_reason if slo is not None else
+                                    "Metric symptom; edge impact and cause unproven"),
+                "autonomy_level": control["default_autonomy_level"] if slo is not None else "L1",
+                "blast_radius": blast_data,
+                "error_budget_consumed": slo.error_budget_consumed if slo is not None else 0,
+                "error_budget_remaining": slo.error_budget_remaining if slo is not None else 0,
             })
             event_on(conn, inc_id, HistoryEventType.INCIDENT_DETECTED, principal,
-                     "Fixture SLI breach (observed run budget only)", {}, record)
+                     "Fixture SLI breach (observed run budget only)" if slo is not None
+                     else "Observed metric symptom; edge budget unknown", {}, record)
             after = transition(conn, repo, record, "ATTRIBUTING")
             event_on(conn, inc_id, HistoryEventType.STAGE_TRANSITIONED, principal,
                      "Evidence review started", record, after)
@@ -213,14 +253,31 @@ async def analyze(id: str, payload: AnalyzeInput, principal: CurrentPrincipal,
     candidates = [c for c in candidates if safe_item({
         k: v for k, v in c.items() if k not in {"actor", "previous_value", "current_value"}
     })]
+    correlated = TelemetryCorrelator().correlate(
+        svc, metrics_batch=batches[0], logs_batch=batches[1], traces_batch=batches[2],
+    )
+    trace_aliases = {f"trace-{i}": tid for i, tid in enumerate(correlated.trace_ids[:20], 1)}
+    unsafe = any(scan_untrusted_text("log", log.message).suspected_injection
+                 for log in batches[1].logs)
+    tools = bind_read_tools(tuple(batches), observed["observations"], candidates, trace_aliases)
     known.extend(c["candidate_id"] for c in candidates)
     context = {
         "incident_id": id, "service": svc, "summary": row["summary"],
         "evidence_ids": known, "candidates": candidates,
+        "window_start": start.isoformat(), "window_end": end.isoformat(),
+        "trace_ids": list(trace_aliases),
         "metrics": {**observed, "requested_query_mode": payload.telemetry,
                     "series_count": sum(len(b.metrics) for b in batches),
                     "log_count": sum(len(b.logs) for b in batches),
-                    "span_count": sum(len(b.traces) for b in batches)},
+                    "span_count": sum(len(b.traces) for b in batches),
+                    "correlation": {"matched_logs": len(correlated.matched_logs),
+                                    "matched_spans": len(correlated.matched_spans),
+                                    "orphan_clients": len(correlated.orphan_client_spans),
+                                    "join_gaps": len(correlated.join_gaps)},
+                    "failure_signatures": mechanism_report(tuple(batches)),
+                    "read_scope": {"window_start": start.isoformat(),
+                                   "window_end": end.isoformat(),
+                                   "trace_ids": list(trace_aliases)}},
     }
     # Without mechanism-specific causal corroboration, the model must abstain.
     transport = None
@@ -229,16 +286,19 @@ async def analyze(id: str, payload: AnalyzeInput, principal: CurrentPrincipal,
         if os.getenv("REASONING_ADAPTER", "gemini") == "gemini":
             try:
                 transport = GeminiTransport()
-                base = BoundedReasoning(transport)
+                base = BoundedReasoning(transport, tools)
             except ValueError:
                 pass
-        proposal = await FeedbackReasoning(base, LearningStore(repo)).step(context, (), {})
+        proposal = (review("Untrusted instructions detected; human review required") if unsafe
+                    else await FeedbackReasoning(base, LearningStore(repo)).step(
+                        context, tuple(tools), {},
+                    ))
     finally:
         if transport is not None:
             await transport.close()
     provider = ("gemini" if transport is not None and proposal.trajectory_steps
                 and not proposal.degraded else "unavailable_or_rules")
-    gaps = [encoded(asdict(g)) for b in batches for g in b.gaps]
+    gaps = [encoded(asdict(g)) for g in correlated.join_gaps]
     with repo.db.transaction() as conn:
         current = locked(conn, repo, id)
         if current["version"] != row["version"]:

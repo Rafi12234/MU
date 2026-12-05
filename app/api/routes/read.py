@@ -9,6 +9,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.encoders import jsonable_encoder
+from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select, text
 from sqlalchemy.engine import Connection
@@ -32,7 +33,11 @@ from app.core.domain.errors import InvalidInputError, NotFoundError
 from app.core.domain.models import ExclusionRule, Incident, RequestObservation, SLOConfig
 from app.core.domain.state_machine import IncidentStateMachine, TransitionContext
 from app.core.events.types import DomainEvent
-from app.core.policies.burn_ladder import DEFAULT_BURN_TIERS
+from app.core.policies.burn_ladder import (
+    DEFAULT_BURN_TIERS,
+    export_openslo_yaml,
+    export_prometheus_rules_yaml,
+)
 from app.core.stages.observe import evaluate_from_requests
 
 router = APIRouter()
@@ -44,10 +49,11 @@ def encoded(value: Any) -> Any:
 
 
 def incident_dto(row: dict[str, Any]) -> dict[str, Any]:
+    known = (row["blast_radius"] or {}).get("budget_basis") != "unknown"
     return {
         **row, "service": row["service_id"], "blast_radius": row["blast_radius"] or None,
-        "error_budget_consumed": str(row["error_budget_consumed"]),
-        "error_budget_remaining": str(row["error_budget_remaining"]),
+        "error_budget_consumed": str(row["error_budget_consumed"]) if known else None,
+        "error_budget_remaining": str(row["error_budget_remaining"]) if known else None,
     }
 
 
@@ -175,6 +181,31 @@ def get_slo(principal: CurrentPrincipal, app: State) -> list[dict[str, Any]]:
     repo = app.repositories()
     with repo.db.engine.connect() as conn:
         return [slo_dto(conn, repo, row) for row in repo.list_on(conn, "slo_configs")]
+
+
+@router.get("/slo/{service}/export")
+def export_slo(
+    service: str, principal: CurrentPrincipal, app: State,
+    format: Literal["openslo", "prometheus"] = "openslo",
+) -> PlainTextResponse:
+    principal.require("read")
+    repo = app.repositories()
+    with repo.db.engine.connect() as conn:
+        row = repo.get_on(conn, "slo_configs", service=service)
+    config = SLOConfig(
+        row["id"], service, Decimal(row["objective"]), row["window_days"],
+        BudgetingStrategy(row["strategy"]), DEFAULT_BURN_TIERS,
+        tuple(ExclusionRule(rid, label, field, "eq", True,
+                            bool(row["exclusions"].get(key, True)))
+              for key, rid, label, field in RULES),
+        row["latency_target_ms"], row["low_traffic_min_requests"], row["config_version"],
+    )
+    result = (export_openslo_yaml(config) if format == "openslo"
+              else export_prometheus_rules_yaml(config))
+    return PlainTextResponse(
+        result, media_type="application/yaml",
+        headers={"Content-Disposition": f'attachment; filename="{format}.yaml"'},
+    )
 
 
 class SloEdit(BaseModel):

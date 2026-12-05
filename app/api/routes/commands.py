@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import uuid
+from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
@@ -17,7 +18,7 @@ from app.adapters.storage.outbox import Outbox
 from app.adapters.storage.progressive import partitioned_revisions, validate_partition_plan
 from app.adapters.storage.repositories import Repositories
 from app.api.auth import CurrentPrincipal, Principal
-from app.api.routes.read import State, event_on
+from app.api.routes.read import State, encoded, event_on
 from app.core.domain.enums import (
     ApprovalDecision,
     AutonomyLevel,
@@ -33,9 +34,12 @@ from app.core.domain.enums import (
     Severity,
 )
 from app.core.domain.errors import DomainError, InvalidInputError, InvalidStateTransitionError
-from app.core.domain.models import ApprovalRecord, ConfigRevision, Incident, RemediationAction
+from app.core.domain.models import (
+    ApprovalRecord, Attribution, ConfigRevision, Incident, RemediationAction,
+)
 from app.core.policies.safety_chain import SafetyChain
 from app.core.policies.safety_types import ControllerState, SafetyContext, compute_args_digest
+from app.core.stages.decide import build_recovery_plan
 from app.extension_flags import load_b15_flags
 
 router = APIRouter()
@@ -301,6 +305,30 @@ def plan(id: str, payload: PlanInput, principal: CurrentPrincipal,
                 (row["service_id"],), idempotency_key=new_id("IDEM"),
             )
             actions.append(action)
+        # Preview the complete ordered domain ladder. Unsupported steps remain advisory.
+        ladder = build_recovery_plan(id, Attribution(
+            object_kind=claim["object_kind"], object_name=claim["object_name"],
+            field=claim["field"], previous_value=claim["previous_value"],
+            current_value=claim["current_value"], change_event=claim["change_event"],
+            actor=str(claim.get("actor") or principal.actor_id),
+            evidence_ids=tuple(claim.get("evidence_ids") or []),
+        ), None, plan_id=plan_id, created_at=datetime.now(UTC))
+        global_control = repo.get_on(conn, "global_agent_control", singleton_id=1)
+        preflight = []
+        for action, rev in zip(actions, revisions, strict=True):
+            verdict = SafetyChain().evaluate(SafetyContext(
+                action=action, incident=domain_incident(row), target_revision=revision_from(rev),
+                controller_state=ControllerState(self_heal_enabled=rev["self_heal_enabled"],
+                                                 via_git_pr_saga="gitops" in action.args),
+                autonomy_level=AutonomyLevel(row["autonomy_level"]), approval=None,
+                clock_now=datetime.now(UTC), plan_id=plan_id,
+                kill_switch_active=bool(row["kill_switch_active"]
+                                        or global_control["kill_switch_active"]),
+            ))
+            preflight.append({"action_id": action.action_id, "allowed": verdict.allowed,
+                              "decisions": encoded(asdict(verdict))["decisions"]})
+        ladder_preview = [{"action": a.action, "target": a.target,
+                           "executable": a.action == "roll_back"} for a in ladder.actions]
         digests = [compute_args_digest(action) for action in actions]
         plan_digest = (hashlib.sha256("".join(digests).encode()).hexdigest()
                        if progressive else digests[0])
@@ -308,6 +336,7 @@ def plan(id: str, payload: PlanInput, principal: CurrentPrincipal,
             "id": plan_id, "incident_id": id, "ladder_level": "roll_back",
             "approval_state": "PENDING", "safety_verdict": {
                 "requires_approval": True, "progressive": progressive,
+                "preflight": preflight, "ladder_preview": ladder_preview,
             },
             "plan_digest": plan_digest,
         })
@@ -333,7 +362,7 @@ def plan(id: str, payload: PlanInput, principal: CurrentPrincipal,
         event_on(conn, id, HistoryEventType.PLAN_PROPOSED, principal,
                  "Scoped rollback proposed; no execution", row, after)
         return {"plan_id": plan_id, "incident_id": id, "status": "PENDING",
-                "actions": saved, "safety_gate_results": [], "requires_approval": True}
+                "actions": saved, "safety_gate_results": preflight, "requires_approval": True}
 
 
 class ApprovalInput(Command):
@@ -354,6 +383,8 @@ def approve(id: str, payload: ApprovalInput, principal: CurrentPrincipal,
         row = locked(conn, repo, id)
         if row["status"] != "AWAITING_APPROVAL":
             raise InvalidStateTransitionError("Approval not pending", "Reload incident")
+        if row["updated_at"] + timedelta(minutes=15) <= datetime.now(UTC):
+            raise InvalidStateTransitionError("Approval window expired", "Escalation required")
         action = repo.get_on(conn, "remediation_actions", id=payload.action_id,
                              incident_id=id, plan_id=payload.plan_id)
         if action["execution_state"] != "PROPOSED":

@@ -229,8 +229,8 @@ export interface IncidentSummaryDto {
   decision_state: DecisionState;
   attributed_cause: AttributionDto | null;
   blast_radius: BlastRadiusDto | null;
-  error_budget_consumed: string;
-  error_budget_remaining: string;
+  error_budget_consumed: string | null;
+  error_budget_remaining: string | null;
   created_at: string;
   updated_at: string;
 }

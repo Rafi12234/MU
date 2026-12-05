@@ -11,12 +11,13 @@ from fastapi.responses import PlainTextResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.adapters.storage.approval_timeout import expire_pending
 from app.adapters.storage.postgres import Database
 from app.api.auth import Principal
 from app.api.routes.read import event_on
 from app.core.domain.enums import HistoryEventType, Role
 
-ALERTS = ("MuApiBurn", "MuWorkerStall", "MuSelfHealConflict")
+ALERTS = ("MuApiBurn", "MuWorkerStall", "MuSelfHealConflict", "MuObserverMissing")
 
 
 def snapshot(db: Database) -> dict[str, int]:
@@ -95,6 +96,7 @@ def create_observer(db: Database | None = None) -> FastAPI:
         except ValueError:
             return PlainTextResponse("mu_db_up 0\n")
         try:
+            expire_pending(database)
             values.update(snapshot(database))
             values["db_up"] = 1
             try:
