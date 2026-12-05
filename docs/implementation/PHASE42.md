@@ -28,6 +28,15 @@ Base: merged Phase 41. This branch is not a release candidate yet.
   prior-hour assumption, suppresses undercovered paging, and detects isolated canary
   and route-latency symptoms independently of availability breaches.
 
+- Live GitOps verification is explicitly opt-in: configure separate read-only GitHub and
+  Argo token files in secrets/gitops-verify, GITOPS_VERIFY_ENABLED=true and a dedicated
+  HTTPS GITOPS_VERIFY_PROMETHEUS_URL. The independent exporter must expose scoped
+  mu_demo_edge_eligible_total, mu_demo_edge_failed_total, mu_demo_edge_attempts_total
+  and mu_demo_edge_p99_ms; these are unique eligible edge requests, not mesh proxy sums.
+  POST verification with verification_run_id=live requires a fresh post-sync hold,
+  exact controller readback, no retry amplification and SLO/latency success.
+  No live target has been exercised in CI.
+
 ## Remaining work
 Full closure still requires independent causal corroboration, complete eligible edge
 burn-rate evaluation, scenario-specific storm detection, additional safety-gated

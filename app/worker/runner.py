@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import time
 import uuid
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -160,6 +161,7 @@ class Worker:
             if result.state == "CI_REJECTED":
                 raise ValueError("Exact CI failed; proposal PR closed")
             if result.state == "SYNCED":
+                outcome["synced_observed_at"] = datetime.now(UTC).isoformat()
                 conn.execute(update(table).where(table.c.id == action["id"]).values(
                     execution_state="EXECUTED", outcome_payload=outcome, dry_run_verdict="PASS",
                     external_op_ref=str(outcome["pull_request"]),

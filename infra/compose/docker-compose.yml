@@ -18,6 +18,10 @@ services:
       GITOPS_ARGO_URL: ${GITOPS_ARGO_URL:-}
       GITOPS_ARGO_APPLICATION: ${GITOPS_ARGO_APPLICATION:-}
       GITOPS_DEMO_NAMESPACE: ${GITOPS_DEMO_NAMESPACE:-}
+      GITOPS_VERIFY_ENABLED: ${GITOPS_VERIFY_ENABLED:-false}
+      GITOPS_VERIFY_PROMETHEUS_URL: ${GITOPS_VERIFY_PROMETHEUS_URL:-}
+      GITOPS_VERIFY_GITHUB_TOKEN_FILE: /srv/gitops-verify/github_token
+      GITOPS_VERIFY_ARGO_TOKEN_FILE: /srv/gitops-verify/argo_token
       API_INSTANCE_ID: api-1
       POSTGRES_URL: ${POSTGRES_URL:-}
       APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:-}
@@ -37,6 +41,7 @@ services:
       GEMINI_MODEL: ${GEMINI_MODEL:-}
     volumes:
       - ../../fixtures:/srv/app/fixtures:ro
+      - ../../secrets/gitops-verify:/srv/gitops-verify:ro
       - replaystate:/srv/replay
   api-2:
     build:
@@ -55,6 +60,10 @@ services:
       GITOPS_ARGO_URL: ${GITOPS_ARGO_URL:-}
       GITOPS_ARGO_APPLICATION: ${GITOPS_ARGO_APPLICATION:-}
       GITOPS_DEMO_NAMESPACE: ${GITOPS_DEMO_NAMESPACE:-}
+      GITOPS_VERIFY_ENABLED: ${GITOPS_VERIFY_ENABLED:-false}
+      GITOPS_VERIFY_PROMETHEUS_URL: ${GITOPS_VERIFY_PROMETHEUS_URL:-}
+      GITOPS_VERIFY_GITHUB_TOKEN_FILE: /srv/gitops-verify/github_token
+      GITOPS_VERIFY_ARGO_TOKEN_FILE: /srv/gitops-verify/argo_token
       API_INSTANCE_ID: api-2
       POSTGRES_URL: ${POSTGRES_URL:-}
       APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:-}
@@ -74,6 +83,7 @@ services:
       GEMINI_MODEL: ${GEMINI_MODEL:-}
     volumes:
       - ../../fixtures:/srv/app/fixtures:ro
+      - ../../secrets/gitops-verify:/srv/gitops-verify:ro
       - replaystate:/srv/replay
   lb:
     image: haproxy:3.0-alpine
