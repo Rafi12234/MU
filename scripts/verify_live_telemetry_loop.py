@@ -13,7 +13,6 @@ import time
 from datetime import UTC, datetime, timedelta
 
 import httpx
-
 from app.adapters.telemetry.loki_adapter import LokiLogAdapter
 from app.adapters.telemetry.prometheus_adapter import PrometheusMetricsAdapter
 from app.adapters.telemetry.tempo_adapter import TempoTraceAdapter
@@ -157,7 +156,10 @@ async def main() -> None:
     )
 
     print("\n=== LIVE EVIDENCE RECEIVED BY APP ADAPTERS ===")
-    print(f"1. PrometheusMetricsAdapter -> {len(prom_batch.metrics)} series | degraded={prom_batch.degraded}")
+    print(
+        f"1. PrometheusMetricsAdapter -> {len(prom_batch.metrics)} series "
+        f"| degraded={prom_batch.degraded}"
+    )
     for q in prom_batch.queries:
         print(f"   PromQL:  {q.query_text}")
         print(f"   URL:     {q.clickable_url}")
@@ -167,7 +169,10 @@ async def main() -> None:
     elif prom_batch.gaps:
         print(f"   Gaps:    {[g.description for g in prom_batch.gaps]}")
 
-    print(f"\n2. LokiLogAdapter           -> {len(loki_batch.logs)} logs   | degraded={loki_batch.degraded}")
+    print(
+        f"\n2. LokiLogAdapter           -> {len(loki_batch.logs)} logs   "
+        f"| degraded={loki_batch.degraded}"
+    )
     for q in loki_batch.queries:
         print(f"   LogQL:   {q.query_text}")
         print(f"   URL:     {q.clickable_url}")
@@ -177,7 +182,10 @@ async def main() -> None:
     elif loki_batch.gaps:
         print(f"   Gaps:    {[g.description for g in loki_batch.gaps]}")
 
-    print(f"\n3. TempoTraceAdapter        -> {len(tempo_batch.traces)} spans  | degraded={tempo_batch.degraded}")
+    print(
+        f"\n3. TempoTraceAdapter        -> {len(tempo_batch.traces)} spans  "
+        f"| degraded={tempo_batch.degraded}"
+    )
     for q in tempo_batch.queries:
         print(f"   TraceQL: {q.query_text}")
         print(f"   URL:     {q.clickable_url}")

@@ -1,3 +1,4 @@
+import { TechnicalDetails } from "@/components/WorkflowStep";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bot, Power, ShieldAlert, ShieldCheck } from "lucide-react";
@@ -190,7 +191,7 @@ export function AgentControlPage() {
         </div>
       </StateBoundary>
       {!USE_MOCKS && (
-        <StateBoundary
+        <TechnicalDetails title="Control audit history"><StateBoundary
           loading={history.isLoading}
           empty={!history.data?.length}
           error={
@@ -199,8 +200,8 @@ export function AgentControlPage() {
               : errorInfo(history.error)
           }
         >
-          <AuditTimeline title="Control audit history" events={history.data ?? []} />
-        </StateBoundary>
+          <AuditTimeline title="Recorded control events" events={history.data ?? []} />
+        </StateBoundary></TechnicalDetails>
       )}
 
       <Card>

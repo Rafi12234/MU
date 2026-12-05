@@ -113,10 +113,12 @@ export function RecoveryDetail({detail,verification,guided=false}:{detail:Incide
   const later = runs.data?.filter(r=>initial && r.run_id!==inc.run_id && r.adapter_mode==="fixture" && Date.parse(String(r.window_start))>=Date.parse(String(initial.window_end)))??[];
   const actions = detail.actions??[];
   const extension = useQuery({queryKey:["extension-evidence",token,inc.id],queryFn:()=>apiClient.getExtensionEvidence(inc.id),enabled:guided&&!USE_MOCKS&&!!token,refetchInterval:5000});
-  const [skipTwin,setSkipTwin] = useState(false);
+  const [skippedAction,setSkippedAction] = useState("");
   const [policyReason,setPolicyReason] = useState("");
   const currentAction = actions.find(a=>a.execution_state==="PROPOSED");
-  const reportPresent = !!currentAction && !!extension.data?.twin_reports.some(report=>report.action_id===currentAction.id);
+  const selectedAction = currentAction ?? newest(actions,"created_at");
+  const skipTwin = !!currentAction && skippedAction===String(currentAction.id);
+  const reportPresent = !!selectedAction && !!extension.data?.twin_reports.some(report=>report.action_id===selectedAction.id);
   const attributed = !!detail.attribution && inc.decision_state==="CONFIRMED";
   const hasApproval = !!currentAction && exactApproval(currentAction,detail.approvals);
   const simulationPending = !!currentAction && !reportPresent && !skipTwin && !hasApproval;
@@ -157,7 +159,7 @@ export function RecoveryDetail({detail,verification,guided=false}:{detail:Incide
       </WorkflowStep>
       {guided&&<WorkflowStep number={4} title="Test solution in Digital Twin" active={awaitingApproval&&simulationPending} done={reportPresent} summary={reportPresent?"Simulation report recorded (forecast only)":skipTwin?"Simulation skipped by operator":extension.data?.twin_enabled===false?"Digital Twin disabled in configuration":"Simulate the exact proposed action before approval"}>
         <ExtensionEvidence incidentId={inc.id} actions={actions} guided/>
-        {currentAction&&!reportPresent&&extension.data?.twin_enabled===false&&<><p className="text-sm">Twin is optional and is currently disabled. Enable it in deployment configuration to test the solution, or explicitly continue without a simulation.</p><Button variant="outline" onClick={()=>setSkipTwin(true)}>Continue without simulation</Button></>}
+        {currentAction&&!reportPresent&&extension.data?.twin_enabled===false&&<><p className="text-sm">Twin is optional and is currently disabled. Enable it in deployment configuration to test the solution, or explicitly continue without a simulation.</p><Button variant="outline" onClick={()=>setSkippedAction(String(currentAction.id))}>Continue without simulation</Button></>}
       </WorkflowStep>}
       <WorkflowStep number={5} title="Review and approve the exact action" active={!guided||(awaitingApproval&&!simulationPending&&!hasApproval)} done={hasApproval||executing||verifying||resolved} summary={hasApproval?"Valid exact approval recorded":awaitingApproval?"Review the exact field change and approval reason":"Waiting for recovery plan"}>
       {actions.map(a=>{
@@ -186,7 +188,7 @@ export function RecoveryDetail({detail,verification,guided=false}:{detail:Incide
           <p className="text-sm">Global autonomy: {str(control.data?.default_autonomy_level)} · Incident autonomy: {str(inc.autonomy_level)} · Global stop: {control.data?.kill_switch_active===false?"off":control.data?.kill_switch_active===true?"ACTIVE":"unknown"}</p>
           {control.data?.kill_switch_active===true&&<p className="text-sm text-destructive">Kill switch active. Execution is blocked. Review Agent Control explicitly.</p>}
           {inc.kill_switch_active===true&&<p className="text-sm text-destructive">Incident kill switch active. Execution is blocked.</p>}
-          {inc.autonomy_level!=="L2"&&inc.autonomy_level!=="L3"&&<p className="text-sm text-amber-500">This incident was created at L1 or another non-executing level. Changing the global default does not change an existing incident. The current API has no incident-level autonomy override; a newly detected incident under L2 is required for this demo.</p>}
+          {inc.autonomy_level!=="L2"&&inc.autonomy_level!=="L3"&&<div className="rounded-lg border border-amber-500/40 p-3 text-sm"><p className="font-medium text-amber-500">Execution blocked: incident autonomy {str(inc.autonomy_level)}</p><p className="mt-1">The global default does not change an existing incident. The current API has no incident-level autonomy override. Start a new isolated run under L2 when you are ready.</p><Link to="/scenario-lab" className="text-primary underline">Start a new isolated run</Link></div>}
           {control.data?.kill_switch_active===false&&control.data.default_autonomy_level!=="L2"&&control.data.default_autonomy_level!=="L3"&&allow("agent:control")&&<><label>Reason to set L2 for future incidents<textarea className={inputClass} value={policyReason} onChange={e=>setPolicyReason(e.target.value)} maxLength={1000}/></label><Button variant="outline" disabled={!policyReason.trim()||policy.isPending} onClick={()=>policy.mutate()}>Set global default L2</Button></>}
           {policy.error&&<ErrorView {...errorInfo(policy.error)!}/>}
           {actions.map(a=>{const approved=exactApproval(a,detail.approvals);const previous=actions.filter(other=>other.plan_id===a.plan_id&&Number(other.action_number)<Number(a.action_number));const ready=previous.every(other=>other.execution_state==="EXECUTED"&&newest(detail.verifications.filter(v=>v.action_id===other.id),"created_at")?.verification_status==="VERIFIED");return <div key={String(a.id)} className="rounded-lg border border-border p-3 space-y-2"><p className="font-medium">{str(a.target)} · {str(a.execution_state)}</p><p className="text-xs text-muted-foreground">{approved?"Exact approval valid":"No valid exact approval"} · {record(a.args).gitops?"Dedicated GitHub/Argo target":"Isolated fixture simulator; worker target must be configured"}</p>{a.outcome_payload!=null&&<TechnicalDetails title="Recorded worker outcome"><pre className="text-xs whitespace-pre-wrap break-all">{JSON.stringify(a.outcome_payload,null,2)}</pre></TechnicalDetails>}<Button disabled={!allow("execute")||!awaitingApproval||a.execution_state!=="PROPOSED"||!approved||!ready||!executable||busy} onClick={()=>mutation.mutate({kind:"execute",action:a})}>Queue authorized execution</Button></div>})}
@@ -226,11 +228,11 @@ export function RecoveryDetail({detail,verification,guided=false}:{detail:Incide
           <div className="flex flex-wrap items-center gap-1.5 text-xs"><span className="text-muted-foreground">Evidence IDs:</span>{evIds.length?evIds.map(eid=><Badge key={eid} variant="outline" className="font-mono text-[10px]">{eid}</Badge>):<span>{str(v.evidence_ids)}</span>}</div>
         </CardContent></Card>;
       })}
-      </WorkflowStep><WorkflowStep number={8} title="Close verified incident" active={!guided||canClose(detail)} done={resolved} summary={resolved?"Incident resolved":"Only after independent verification"}>
+      </WorkflowStep><WorkflowStep number={8} title="Finish and close incident" active={!guided||canClose(detail)} done={resolved} summary={resolved?"Incident resolved":"Only after independent verification"}>
       <Card><CardHeader><CardTitle>Human closure</CardTitle></CardHeader><CardContent className="space-y-2"><p className="text-sm">{canClose(detail)?"Latest executed action has verified recovery.":"Closure blocked: latest executed action must have verified cause and symptoms."}</p><label>Closure note<textarea className={inputClass} value={closure} maxLength={1000} onChange={e=>setClosure(e.target.value)}/></label><Button disabled={!allow("close")||!canClose(detail)||!closure.trim()||busy} onClick={()=>mutation.mutate({kind:"close"})}>Close verified incident</Button></CardContent></Card>
       </WorkflowStep>
     </>}
-    {message&&<p role="status">{message}</p>}{error&&<ErrorView {...error}/>}
+    {message&&<p role="status" className="rounded-lg border border-border p-3">{message}</p>}{error&&<ErrorView {...error}/>}
     {!guided&&<TechnicalDetails title="Recorded action timeline"><AuditTimeline title="Recorded action timeline" events={detail.history}/></TechnicalDetails>}
   </div>;
 }
