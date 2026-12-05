@@ -70,9 +70,9 @@ export function ExtensionEvidence({incidentId,actions,readOnly=false,guided=fals
     void qc.invalidateQueries({queryKey:["extension-evidence",token,incidentId]});
   }});
   const q=useQuery({queryKey:["extension-evidence",token,incidentId],
-    queryFn:()=>apiClient.getExtensionEvidence(incidentId),enabled:!USE_MOCKS&&!!token,
-    refetchInterval:5000});
-  if(USE_MOCKS||!token)return null;
+    queryFn:()=>apiClient.getExtensionEvidence(incidentId),enabled:!USE_MOCKS&&!!token&&(!guided||actions.length>0),
+    refetchInterval:15000});
+  if(USE_MOCKS||!token||(guided&&!actions.length))return null;
   return <Card><CardHeader><CardTitle>Digital Twin and checkpoint evidence</CardTitle></CardHeader>
     <CardContent className="space-y-3">
       <p className="text-sm">Simulated forecasts are advisory, not actual recovery or permission to execute.</p>
@@ -122,11 +122,11 @@ export function RecoveryDetail({detail,verification,guided=false}:{detail:Incide
   const [message,setMessage] = useState("");
   const [adapter,setAdapter] = useState<"fixture"|"github_demo">("fixture");
   const control = useQuery({queryKey:["agent-control",token],queryFn:apiClient.getAgentControl,enabled:!!token,refetchInterval:5000});
-  const runs = useQuery({queryKey:["runs",token],queryFn:apiClient.getRuns,enabled:!!token&&(verification||guided)});
+  const runs = useQuery({queryKey:["runs",token],queryFn:apiClient.getRuns,enabled:!!token&&(verification||(guided&&["VERIFYING","RESOLVED"].includes(inc.status)))});
   const initial = runs.data?.find(r=>r.run_id===inc.run_id);
   const later = runs.data?.filter(r=>initial && r.run_id!==inc.run_id && r.adapter_mode==="fixture" && Date.parse(String(r.window_start))>=Date.parse(String(initial.window_end)))??[];
   const actions = detail.actions??[];
-  const extension = useQuery({queryKey:["extension-evidence",token,inc.id],queryFn:()=>apiClient.getExtensionEvidence(inc.id),enabled:guided&&!USE_MOCKS&&!!token,refetchInterval:5000});
+  const extension = useQuery({queryKey:["extension-evidence",token,inc.id],queryFn:()=>apiClient.getExtensionEvidence(inc.id),enabled:guided&&!USE_MOCKS&&!!token&&(detail.actions?.length??0)>0,refetchInterval:15000});
   const [skippedAction,setSkippedAction] = useState("");
   const [policyReason,setPolicyReason] = useState("");
   const currentAction = actions.find(a=>a.execution_state==="PROPOSED");
@@ -143,7 +143,7 @@ export function RecoveryDetail({detail,verification,guided=false}:{detail:Incide
   const resolved = inc.status==="RESOLVED";
   const policy = useMutation({mutationFn:()=>{if(!control.data||control.data.kill_switch_active!==false||!policyReason.trim())throw new Error("Current policy and reason required; use Agent Control for an active kill switch.");return apiClient.setAgentControl({actor:actorId,version:Number(control.data.version),default_autonomy_level:"L2",kill_switch_active:false,reason:policyReason.trim()});},onSuccess:()=>{void client.invalidateQueries({queryKey:["agent-control"]});setPolicyReason("");}});
   const allow = (permission:string)=>!USE_MOCKS && permissions.includes(permission);
-  const executable = control.data?.kill_switch_active===false && inc.kill_switch_active===false &&
+  const executable = !control.isError && control.data?.kill_switch_active===false && inc.kill_switch_active===false &&
     (inc.autonomy_level==="L2"||inc.autonomy_level==="L3");
   const refresh = ()=>{void client.invalidateQueries({queryKey:["incident"]});void client.invalidateQueries({queryKey:["incidents"]});};
   const mutation = useMutation({mutationFn: async (command:{kind:string;action?:Row})=>{
