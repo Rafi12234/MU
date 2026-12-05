@@ -179,6 +179,27 @@ services:
     restart: unless-stopped
     depends_on:
       - collector
+  audit-anchor-worker:
+    profiles: [blockchain]
+    build:
+      context: ../..
+      dockerfile: infra/compose/Dockerfile.api
+      args:
+        B15_INSTALL_EXTENSIONS: "true"
+    command: ["/srv/app/.venv/bin/python", "-m", "app.worker.anchor"]
+    environment:
+      POSTGRES_URL: ${POSTGRES_URL:-}
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:-}
+      APP_ENCRYPTION_KEY_ID: ${APP_ENCRYPTION_KEY_ID:-}
+      BLOCKCHAIN_ANCHOR_ENABLED: ${BLOCKCHAIN_ANCHOR_ENABLED:-false}
+      BLOCKCHAIN_RPC_URL: ${BLOCKCHAIN_RPC_URL:-}
+      BLOCKCHAIN_CHAIN_ID: ${BLOCKCHAIN_CHAIN_ID:-}
+      BLOCKCHAIN_ANCHOR_ADDRESS: ${BLOCKCHAIN_ANCHOR_ADDRESS:-}
+      BLOCKCHAIN_ANCHOR_ABI_FILE: /srv/chain-secrets/anchor_abi.json
+      BLOCKCHAIN_SIGNING_KEY_FILE: /srv/chain-secrets/signing_key
+    volumes:
+      - ../../secrets/blockchain:/srv/chain-secrets:ro
+    restart: unless-stopped
   telegram-notifier:
     profiles: [telegram]
     build:

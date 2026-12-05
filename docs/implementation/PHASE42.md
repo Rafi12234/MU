@@ -37,6 +37,11 @@ Base: merged Phase 41. This branch is not a release candidate yet.
   exact controller readback, no retry amplification and SLO/latency success.
   No live target has been exercised in CI.
 
+- The blockchain Compose profile now includes a default-off independent audit-anchor
+  scheduler. It requires explicit chain ID, RPC, trusted ABI, deployed contract and
+  signing-key file; it resumes committed pending batches and stops on mismatch.
+  No external chain deployment or transaction is claimed.
+
 ## Remaining work
 Full closure still requires independent causal corroboration, complete eligible edge
 burn-rate evaluation, scenario-specific storm detection, additional safety-gated
