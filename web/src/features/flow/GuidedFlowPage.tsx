@@ -42,6 +42,7 @@ export function GuidedFlowPage() {
   const [step, setStep] = useState(0);
   const [selectedId, setSelectedId] = useState("");
   const [scenario, setScenario] = useState("A");
+  const [adapter, setAdapter] = useState<"fixture" | "github_demo">("github_demo");
   const [runId, setRunId] = useState(() => `flow-${Date.now().toString(36)}`);
   const [reviewed, setReviewed] = useState(false);
   const [rationale, setRationale] = useState("Verified config diff and blast radius");
@@ -146,6 +147,7 @@ export function GuidedFlowPage() {
       if (!attr) throw new Error("Confirm attribution first");
       return apiClient.createPlan(activeIncidentId, {
         actor: actorId,
+        execution_adapter: adapter,
         actions: [{ action: "roll_back", target: `${attr.object_kind}/${attr.object_name}` }],
       });
     },
@@ -488,7 +490,22 @@ export function GuidedFlowPage() {
                 <p className="text-sm text-muted-foreground">Select an incident first.</p>
               ) : (
                 <>
+                  <div className="rounded-lg border border-border/70 bg-background/60 p-3 text-xs space-y-1">
+                    <div className="font-semibold text-foreground">Safety &amp; Fallback Policy</div>
+                    <p className="text-muted-foreground">
+                      1. <strong>GitHub Bot</strong> opens a scoped revert PR &rarr; 2. If sensitive, recent human edit, or controller conflict, safety gate <strong>falls back to Human Approval / Escalation</strong> &rarr; 3. If adapter/AI fails, falls back to safe manual review.
+                    </p>
+                  </div>
+
                   <div className="flex flex-wrap items-center gap-2">
+                    <Select
+                      aria-label="Execution adapter"
+                      value={adapter}
+                      onChange={(e) => setAdapter(e.target.value === "github_demo" ? "github_demo" : "fixture")}
+                    >
+                      <option value="github_demo">GitHub Bot / Argo PR Saga (github_demo)</option>
+                      <option value="fixture">Isolated Fixture Simulator (fixture)</option>
+                    </Select>
                     <Button
                       size="sm"
                       disabled={planMut.isPending || !permissions.includes("plan:write") || !detail.data?.attribution || !["ATTRIBUTED", "PLANNING"].includes(inc.status)}
@@ -513,6 +530,9 @@ export function GuidedFlowPage() {
                       <div className="flex items-center justify-between">
                         <span className="font-semibold">{str(primaryAction.action)} → {str(primaryAction.target)}</span>
                         <Badge variant="outline">{str(primaryAction.execution_state)}</Badge>
+                      </div>
+                      <div className="text-muted-foreground">
+                        Dry-run: {str(primaryAction.dry_run_verdict)} · External ref: {str(primaryAction.external_op_ref)}
                       </div>
                       <label className="flex items-center gap-2 text-sm">
                         <input type="checkbox" checked={reviewed} onChange={(e) => setReviewed(e.target.checked)} />
