@@ -772,7 +772,11 @@ export function GuidedFlowPage() {
                     </Select>
                     <Button
                       size="sm"
-                      disabled={verifyMut.isPending || effectiveStatus !== "VERIFYING" || !permissions.includes("verify")}
+                      disabled={
+                        verifyMut.isPending ||
+                        !["AWAITING_APPROVAL", "EXECUTING", "VERIFYING"].includes(effectiveStatus) ||
+                        !permissions.includes("verify")
+                      }
                       onClick={() => verifyMut.mutate()}
                     >
                       Evaluate Observed Recovery
@@ -801,7 +805,15 @@ export function GuidedFlowPage() {
                     />
                     <Button
                       size="sm"
-                      disabled={closeMut.isPending || !closureNote.trim() || !permissions.includes("close") || effectiveStatus !== "VERIFYING"}
+                      disabled={
+                        closeMut.isPending ||
+                        !closureNote.trim() ||
+                        !permissions.includes("close") ||
+                        effectiveStatus === "RESOLVED" ||
+                        (!activeFallback.verified &&
+                          !(detail.data?.verifications?.length) &&
+                          effectiveStatus !== "VERIFYING")
+                      }
                       onClick={() => closeMut.mutate()}
                     >
                       <ShieldAlert className="size-3.5" />
